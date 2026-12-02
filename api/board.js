@@ -1,19 +1,30 @@
-// The RoadMap page's shared state: each roadmap step's status, and the message board.
+// One stored value, shown on two pages: each roadmap step's status (Our RoadMap) and the
+// Message Board's posts.
 //
-//   GET  /api/board                                       -> { items, messages, updatedAt }
-//   POST /api/board { action: 'post', by, text }          -> { ok, board }
+//   GET  /api/board                                       -> { items, messages, people, updatedAt }
+//   POST /api/board { action: 'post', by, text, re?, tags?, urgent? }  -> { ok, board, post }
+//        re      the id of the post being answered: the new post is filed in that topic
+//        tags    who it is for, e.g. ['nate']: that person gets an email about it
+//        urgent  true to email all three of us about it
 //   POST /api/board { action: 'status', id, status, by }  -> { ok, board }
+//
+// messages is every post with its id; a reply carries re, the id of the post that opened
+// its topic. people is the three of us, for the page's Tag buttons.
 //
 // The page never sends the whole board back. It sends one small action, and that action
 // is applied to whatever is stored right then through a versioned read-change-write, so
 // two people posting or changing statuses at the same moment both land. Posts can only
 // be added; a status change touches one step and nothing else.
 //
+// Email. Mike is told about every post that is not his own. A post that tags Nate or Pat,
+// or is sent to all three, is also put in the outbox for them (api/outbox.js); nothing
+// here needs to do anything for that, because the outbox reads the posts themselves.
+//
 // Sandbox. Add ?sandbox=1 and everything reads and writes a separate key
 // (beam-progress-sandbox) instead of the real one. That is how this gets tested on the
 // live site without leaving a trace on the founders' board. In the sandbox only, the
 // action 'reset' empties it again.
-import { bodyOf, boardOf, buildPost, addPost, buildStatus, setStatus, stepIds, fits, activityItems, roadmapTitles } from './_lib/logic.js';
+import { bodyOf, boardOf, postsOf, people, buildPost, addPost, buildStatus, setStatus, stepIds, fits, activityItems, roadmapTitles } from './_lib/logic.js';
 import { kvGet, kvUpdate, loadSiteJson, storeReady } from './_lib/store.js';
 import { alertActivity, alertState } from './_lib/alerts.js';
 
@@ -21,6 +32,8 @@ export const config = { maxDuration: 30 };
 
 // Roadmap step titles, for the status alert. Read only if an email is actually going out.
 async function titles() { return { titles: roadmapTitles((await loadSiteJson('roadmap.json')).data) }; }
+// What a page is shown: the statuses, and every post with its id and its topic.
+function view(b) { return { items: b.items, messages: postsOf(b) }; }
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -37,7 +50,7 @@ export default async function handler(req, res) {
         await alertActivity('posts', activityItems.posts(b), null, got[1]);
         await alertActivity('statuses', activityItems.statuses(b), titles, got[1]);
       }
-      res.status(200).json({ items: b.items, messages: b.messages, updatedAt: cur.updatedAt, sandbox: sandbox });
+      res.status(200).json({ items: b.items, messages: postsOf(b), people: people(), updatedAt: cur.updatedAt, sandbox: sandbox });
       return;
     }
     if (req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); res.status(405).json({ error: 'GET or POST' }); return; }
@@ -50,11 +63,14 @@ export default async function handler(req, res) {
       if (!made.ok) { res.status(made.status).json({ error: made.error }); return; }
       let out = {};
       const saved = await kvUpdate(key, function (v) { out = addPost(boardOf(v), made.post, now); return out.board; });
+      if (out.missing) { res.status(404).json({ error: 'The post you are replying to is not on the board. Reload the page and try again.' }); return; }
       if (out.full) { res.status(409).json({ error: 'The board is full, so this was not posted. Tell Mike so he can make room.' }); return; }
       const board = boardOf(saved.value);
       // Saved. Now tell Mike (never from the sandbox, and never about his own posts).
       if (!sandbox && !out.duplicate) await alertActivity('posts', activityItems.posts(board));
-      res.status(out.duplicate ? 200 : 201).json({ ok: true, duplicate: !!out.duplicate, board: board });
+      const shown = view(board);
+      const mine = out.duplicate || out.post;
+      res.status(out.duplicate ? 200 : 201).json({ ok: true, duplicate: !!out.duplicate, board: shown, post: shown.messages.find(function (p) { return p.id === mine.id; }) || null });
       return;
     }
 
@@ -72,7 +88,7 @@ export default async function handler(req, res) {
       if (full) { res.status(409).json({ error: 'The board is full, so this was not saved. Tell Mike so he can make room.' }); return; }
       const board = boardOf(saved.value);
       if (!sandbox) await alertActivity('statuses', activityItems.statuses(board), { titles: roadmapTitles(roadmap.data) });
-      res.status(200).json({ ok: true, board: board });
+      res.status(200).json({ ok: true, board: view(board) });
       return;
     }
 

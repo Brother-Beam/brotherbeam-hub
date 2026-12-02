@@ -8,15 +8,19 @@
 //   POST /api/outbox?pw=...  { sent: [keys] }   -> { ok, recorded }
 //   GET  /api/outbox?pw=...&dry=1[&now=ISO]     -> the same list, but nothing is claimed or
 //                                                 changed (now= pretends it is another moment)
+//   GET  /api/outbox?pw=...&dry=1&sandbox=1     -> the same dry look, but reading the SANDBOX
+//                                                 board, so the emails a post would cause can
+//                                                 be checked without a real post. Dry only.
 //
 // What can be in it
 //   suggestion alerts   to "mike"      a suggestion that came in and has not been mailed
 //   activity alerts     to "mike"      a new board post, roadmap status, meeting or Library file
+//   nudges              to "nate" or "pat"   a board post that tags them, or was sent to all three
 //   the weekly summary  to "everyone"  due from Sunday 6 PM Mountain until Wednesday 6 PM
 //   the daily email     to "everyone"  around 6 PM Mountain on a day when something changed
 //                                      (never Sunday); waits until noon the next day
-// "to" is a role, never an address: the addresses live with the task that delivers, not here
-// and not in this public repo.
+// "to" is a role (mike, nate, pat or everyone), never an address: the addresses live with the
+// task that delivers, not here and not in this public repo.
 //
 // Collecting claims each email for a few minutes, so two collectors cannot both send it.
 // Reporting it sent (POST) records it for good. If the collector never reports back, the
@@ -25,7 +29,7 @@
 // it sent email itself (logic.js); this file only asks and records.
 import {
   listOf, pickForAlert, claimForAlert, markAlerted, composeAlert,
-  ACTIVITY_KINDS, activityItems, decideActivity, finishActivity, composeActivity, adminNames, roadmapTitles,
+  ACTIVITY_KINDS, NUDGE_KEYS, nudgeKind, nudgeItems, activityItems, decideActivity, finishActivity, composeActivity, adminNames, roadmapTitles,
   boardOf, meetingsOf, bodyOf, weeklyDue, dailyDue, compose, parseOutboxKey,
 } from './_lib/logic.js';
 import { kvGet, kvUpdate, loadSiteJson, reconcileSuggestions, storeReady } from './_lib/store.js';
@@ -52,6 +56,7 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const dry = q.dry === '1';
+      const sandbox = dry && q.sandbox === '1';   // a dry look at the sandbox board; never a real collection
       let now = Date.now();
       if (dry && q.now) {
         const t = Date.parse(String(q.now));
@@ -80,7 +85,7 @@ export default async function handler(req, res) {
       }
 
       // 2. Activity: board posts, roadmap statuses, meetings, Library files.
-      const got = await Promise.all([kvGet('beam-progress'), kvGet('beam-meetings'), libraryFiles(), dry ? kvGet(ALERT_STATE) : null]);
+      const got = await Promise.all([kvGet(sandbox ? 'beam-progress-sandbox' : 'beam-progress'), kvGet('beam-meetings'), libraryFiles(), dry ? kvGet(ALERT_STATE) : null]);
       const board = boardOf(got[0].value);
       const items = {
         posts: activityItems.posts(board),
@@ -100,6 +105,18 @@ export default async function handler(req, res) {
         if (d.status !== 'send') continue;
         if (kind === 'statuses' && !titles) titles = roadmapTitles((await loadSiteJson('roadmap.json')).data);
         mail.push(pack('a|' + kind + '|' + d.advanceTo, 'mike', composeActivity(kind, d.pending, { titles: titles || {} })));
+      }
+
+      // 2b. Nudges: a post that tags Nate or Pat, or was sent to all three, goes to them too.
+      // fromStart: nothing could tag anyone before nudges existed, so there is no backlog to skip.
+      const nudgeOpts = { admins: [], mailReady: true, noLimit: true, fromStart: true };
+      for (let i = 0; i < NUDGE_KEYS.length; i++) {
+        const who = NUDGE_KEYS[i], kind = nudgeKind(who), mine = nudgeItems(board, who);
+        let d = null;
+        if (dry) d = decideActivity(got[3].value, kind, mine, now, nudgeOpts);
+        else await kvUpdate(ALERT_STATE, function (s) { d = decideActivity(s, kind, mine, now, nudgeOpts); return d.next; });
+        if (d.status !== 'send') continue;
+        mail.push(pack('a|' + kind + '|' + d.advanceTo, who, composeActivity('posts', d.pending, { reader: who, nudge: true })));
       }
 
       // 3. The weekly summary, if it is due and has not gone.

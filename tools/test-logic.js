@@ -388,7 +388,8 @@ group('Activity alerts: when Mike is emailed');
   d = L.decideActivity(Object.assign({}, base, { sent: [t(1), t(2), t(3), t(4), t(5), t(6)] }), 'posts', [post('Nate', 0.5)], NOW, { admins: names, mailReady: true, noLimit: true });
   eq(d.status, 'send', 'the flood brake does not apply to a collector that comes by on a schedule');
 
-  eq(L.activityItems.posts({ messages: [{ by: 'Nate', at: t(1), text: 'hi' }] }), [{ t: t(1), by: 'Nate', text: 'hi' }], 'board posts are read into the common shape');
+  const read = L.activityItems.posts({ messages: [{ by: 'Nate', at: t(1), text: 'hi' }] });
+  eq([read.length, read[0].t, read[0].by, read[0].text, L.isPostId(read[0].id), read[0].topic === read[0].id, Object.keys(read[0]).sort()], [1, t(1), 'Nate', 'hi', true, true, ['by', 'id', 't', 'text', 'topic']], 'board posts are read into the common shape, each with its id and the topic it is in');
   eq(L.activityItems.statuses({ items: { outline: { status: 'done', by: 'Pat', at: t(1) } } }), [{ t: t(1), by: 'Pat', id: 'outline', status: 'done' }], 'so are roadmap statuses');
   const mi = L.activityItems.meetings([{ at: t(1), by: 'Pat', title: 'T', date: '2026-11-26', disc: 'd', prog: '', decisions: ['a', 'b'], actionItems: [{}] }])[0];
   eq([mi.t, mi.by, mi.title, mi.decisions, mi.actions], [t(1), 'Pat', 'T', 2, 1], 'and meetings, with how many decisions and action items');
@@ -579,7 +580,8 @@ group('The board: posts');
   r = L.buildPost({ text: 'x'.repeat(L.MAX_TEXT + 1), by: 'Pat' }, NOW);
   ok(!r.ok && /2001/.test(r.error), 'an over-long post is refused and says how long it was');
   r = L.buildPost({ text: ' We closed the first deal \r\n next step Friday ', by: '  Pat ', at: '1999-01-01T00:00:00Z' }, NOW);
-  eq(r.post, { by: 'Pat', at: new Date(NOW).toISOString(), text: 'We closed the first deal \n next step Friday' }, 'a post is cleaned up and stamped with the server\'s time, whatever the page claimed');
+  eq([r.post.by, r.post.at, r.post.text, L.isPostId(r.post.id), Object.keys(r.post).sort()], ['Pat', new Date(NOW).toISOString(), 'We closed the first deal \n next step Friday', true, ['at', 'by', 'id', 'text']], 'a post is cleaned up, given an id, and stamped with the server\'s time, whatever the page claimed');
+  ok(L.buildPost({ text: 'a' }, NOW).post.id !== L.buildPost({ text: 'a' }, NOW).post.id, 'two posts made in the same millisecond still get different ids');
   eq(L.buildPost({ text: 'hi' }, NOW).post.by, 'someone', 'no name is recorded as "someone"');
   eq(L.buildPost('{"text":"sent as text","by":"Nate"}', NOW).post.text, 'sent as text', 'a body that arrives as text is still read');
   eq([L.bodyOf('not json'), L.bodyOf(null), L.bodyOf('7')], [{}, {}, {}], 'a body that is not an object reads as empty, not a crash');
@@ -625,6 +627,139 @@ group('The board: statuses');
   ok(!('outline' in board.items), 'the stored board is not modified in place');
   eq(L.boardOf(null), { items: {}, messages: [] }, 'an empty store reads as an empty board');
   eq(L.boardOf({ items: [1], messages: 'x' }), { items: {}, messages: [] }, 'a malformed value reads as an empty board, not a crash');
+}
+
+group('The board: topics and replies');
+{
+  // What is in the store today: posts saved before topics existed, with no ids.
+  const old = [{ by: 'Nate', at: ago(5), text: 'first' }, { by: 'Mike', at: ago(4), text: 'second' }];
+  const frozen = JSON.stringify(old);
+  const seen = L.postsOf({ messages: old });
+  ok(seen.length === 2 && seen.every((p) => L.isPostId(p.id)) && seen[0].id !== seen[1].id, 'posts from before topics existed each get an id when read');
+  eq(L.postsOf({ messages: JSON.parse(frozen) }).map((p) => p.id), seen.map((p) => p.id), 'and it is the same id every time, so a reply can point at it for good');
+  eq(JSON.stringify(old), frozen, 'working the ids out does not alter the stored posts');
+  eq([seen[0].by, seen[0].at, seen[0].text, 're' in seen[0], 'tags' in seen[0], 'urgent' in seen[0]], ['Nate', ago(5), 'first', false, false, false], 'a plain post reads back as just who, when and what');
+  const twins = L.postsOf({ messages: [{ by: 'A', at: ago(1), text: 'x' }, { by: 'B', at: ago(1), text: 'y' }, null, 'junk', { by: 'C', text: 'no time' }] });
+  eq([twins.length, new Set(twins.map((p) => p.id)).size, twins.every((p) => L.isPostId(p.id))], [3, 3, true], 'two old posts from the very same moment, or one with no time at all, still get different ids; junk is skipped');
+  eq([L.postsOf(null), L.postsOf({}), L.postsOf({ messages: 'x' })], [[], [], []], 'an empty or malformed board reads as no posts');
+
+  const board = { items: { outline: { status: 'done' } }, messages: old };
+  const topic = seen[0].id;
+  let r = L.buildPost({ text: 'A reply', by: 'Pat', re: topic }, NOW);
+  eq([r.ok, r.post.re], [true, topic], 'a reply names the post it answers');
+  let a = L.addPost(board, r.post, NOW);
+  eq([a.board.messages.length, a.board.messages[2].re, a.post.re], [3, topic, topic], 'and is filed in that post\'s topic');
+  eq(JSON.stringify(a.board.messages.slice(0, 2)), frozen, 'the old posts are still stored exactly as they were, without ids');
+  const replyId = a.post.id;
+  const r2 = L.buildPost({ text: 'A reply to the reply', by: 'Nate', re: replyId }, NOW + 1000).post;
+  const b = L.addPost(a.board, r2, NOW + 1000);
+  eq(b.post.re, topic, 'answering a reply files the answer in the same topic, so a topic is one level deep');
+  eq(L.postsOf(b.board).filter((p) => p.re === topic).map((p) => p.text), ['A reply', 'A reply to the reply'], 'the topic lists its replies in the order they were made');
+  ok(L.addPost(board, L.buildPost({ text: 'x', re: 'pzzzzzzzzzzzz' }, NOW).post, NOW).missing, 'a reply to a post that is not on the board is refused');
+  r = L.buildPost({ text: 'x', re: '<script>' }, NOW);
+  ok(!r.ok && r.status === 400, 'and a reply to something that is not a post id at all is refused');
+  ok(!('re' in L.buildPost({ text: 'x', re: '' }, NOW).post) && !('re' in L.buildPost({ text: 'x', re: null }, NOW).post), 'no reply target means an ordinary new topic');
+
+  const again = L.addPost(a.board, L.buildPost({ text: 'A reply', by: 'Pat', re: topic }, NOW + 2000).post, NOW + 2000);
+  ok(again.duplicate && !again.board, 'the same reply in the same topic seconds later is a double-click');
+  const other = L.addPost(a.board, L.buildPost({ text: 'A reply', by: 'Pat', re: seen[1].id }, NOW + 2000).post, NOW + 2000);
+  ok(other.board && other.board.messages.length === 4, 'but the same words in a different topic are a real reply');
+  const fresh = L.addPost(a.board, L.buildPost({ text: 'A reply', by: 'Pat' }, NOW + 2000).post, NOW + 2000);
+  ok(fresh.board && !fresh.post.re, 'and so are the same words posted as a new topic');
+
+  const orphan = L.postsOf({ messages: [{ id: 'pmx2aaaaaaaaaaa', by: 'A', at: ago(2), text: 'top' }, { id: 'pmx2bbbbbbbbbbb', by: 'B', at: ago(1), text: 'lost', re: 'pmx2zzzzzzzzzzz' }, { id: 'pmx2ccccccccccc', by: 'C', at: ago(1), text: 'ok', re: 'pmx2aaaaaaaaaaa' }] });
+  eq(orphan.map((p) => p.re || ''), ['', '', 'pmx2aaaaaaaaaaa'], 'a reply whose topic cannot be found is shown as its own topic, never dropped');
+}
+
+group('The board: who a post is for');
+{
+  eq(['Nate Treadwell', 'nathan', ' NATE ', 'nate,', 'Michael FitzGerald', 'mike f', 'Pat', 'patrick fitzgerald'].map(L.founderOf), ['nate', 'nate', 'nate', 'nate', 'mike', 'mike', 'pat', 'pat'], 'each of us is recognised by the first word of the name we typed');
+  eq(['Patricia', 'someone', '', null, 'Nathanael', 'the nate'].map(L.founderOf), ['', '', '', '', '', ''], 'anyone else is nobody in particular');
+  eq(L.people().map((p) => p.key + '=' + p.name), ['nate=Nate', 'pat=Pat', 'mike=Mike'], 'the page is given the three of us for its Tag buttons');
+  eq(L.tagsFor(['pat', 'NATE', 'bogus', '__proto__', 7], '', 'Mike'), ['nate', 'pat'], 'tags picked on the page are kept, in a fixed order; anything that is not one of us is dropped');
+  eq(L.tagsFor(['nate', 'mike'], '', 'Michael FitzGerald'), ['nate'], 'you cannot tag yourself');
+  eq(L.tagsFor([], 'hey @Nate and @patrick, see this', 'Mike'), ['nate', 'pat'], 'writing @Name in the post tags that person too');
+  eq(L.tagsFor(null, '@all please read', 'Pat'), ['nate', 'mike'], '@all tags everyone but the person posting');
+  eq(L.tagsFor(undefined, 'Can @everyone weigh in?', 'someone'), ['nate', 'pat', 'mike'], 'and so does @everyone');
+  eq(L.tagsFor([], 'write to bob@nate.com about the @patio, or nate@pat', 'Mike'), [], 'an email address or a longer word is not a tag');
+  let r = L.buildPost({ text: 'Can you check the deck, @Pat?', by: 'Nate', tags: ['mike'], urgent: true }, NOW);
+  eq([r.post.tags, r.post.urgent], [['pat', 'mike'], true], 'a post records who it is for and whether it goes to all three');
+  r = L.buildPost({ text: 'plain', by: 'Nate', tags: [], urgent: 'yes' }, NOW);
+  ok(!('tags' in r.post) && !('urgent' in r.post), 'a plain post records neither; "urgent" has to be a real yes from the page');
+  eq(L.postsOf({ messages: [{ id: 'pmx2aaaaaaaaaaa', by: 'A', at: ago(1), text: 't', tags: ['nate', 'bob', 5], urgent: 'true' }] })[0].tags, ['nate'], 'tags that are not one of us are ignored when read back');
+
+  const P = (o) => Object.assign({ at: ago(1), text: 't' }, o);
+  const board = { messages: [
+    P({ id: 'pmx2aaaaaaaaaaa', by: 'Pat', tags: ['nate'] }),
+    P({ id: 'pmx2bbbbbbbbbbb', by: 'Nate Treadwell', tags: ['pat', 'mike'] }),
+    P({ id: 'pmx2ccccccccccc', by: 'Mike', urgent: true }),
+    P({ id: 'pmx2ddddddddddd', by: 'nate', urgent: true }),
+    P({ id: 'pmx2eeeeeeeeeee', by: 'Pat' }),
+  ] };
+  eq(L.nudgeItems(board, 'nate').map((x) => x.id), ['pmx2aaaaaaaaaaa', 'pmx2ccccccccccc'], 'Nate is emailed about a post that tags him and one sent to all three, never his own');
+  eq(L.nudgeItems(board, 'pat').map((x) => x.id), ['pmx2bbbbbbbbbbb', 'pmx2ccccccccccc', 'pmx2ddddddddddd'], 'Pat likewise');
+  eq([L.NUDGE_KEYS, L.nudgeKind('nate'), L.nudgeKey('for-nate'), L.nudgeKey('for-pat'), L.nudgeKey('for-mike'), L.nudgeKey('for-bob'), L.nudgeKey('posts'), L.nudgeKey(null)], [['nate', 'pat'], 'for-nate', 'nate', 'pat', '', '', '', ''], 'nudges are tracked per person; Mike has none, because his alert already covers every post');
+  eq(L.parseOutboxKey('a|for-nate|' + ago(1), NOW), { type: 'a', kind: 'for-nate', upTo: ago(1) }, 'a nudge that was sent can be reported back');
+  eq([L.parseOutboxKey('a|for-mike|' + ago(1), NOW), L.parseOutboxKey('a|for-bob|' + ago(1), NOW)], [null, null], 'but not for someone who gets no nudges');
+
+  const item = { t: ago(0.2), by: 'Pat', text: 'tagged long ago', tags: ['nate'] };
+  const opts = { admins: [], mailReady: true, noLimit: true };
+  eq(L.decideActivity({}, 'for-nate', [item], NOW, opts).status, 'init', 'control: an ordinary first look skips what is already there');
+  const d = L.decideActivity({}, 'for-nate', [item], NOW, Object.assign({ fromStart: true }, opts));
+  eq([d.status, d.pending.length, d.advanceTo], ['send', 1, ago(0.2)], 'a first look for nudges counts everything, so the very first tag is never missed');
+  const after = L.finishActivity(d.next, 'for-nate', d.advanceTo, NOW);
+  eq(L.decideActivity(after, 'for-nate', [item], NOW, Object.assign({ fromStart: true }, opts)).status, 'none', 'and is then not sent again');
+}
+
+group('The board: the emails about a post');
+{
+  const t0 = new Date(NOW).toISOString();
+  const A = 'pmx2aaaaaaaaaaa', B = 'pmx2bbbbbbbbbbb';
+  const all = [];
+  let m = L.composeActivity('posts', [{ t: t0, by: 'Pat', text: 'Can you check the deck?', id: A, topic: A, tags: ['mike'] }]); all.push(m);
+  eq(m.subject, 'Pat tagged you on the board: Can you check the deck?', 'Mike, tagged: the subject says so');
+  ok(m.text.indexOf('(Tagged: you.)') > 0 && m.html.indexOf('Tagged: you.') > 0, 'and so does the email');
+  ok(m.html.indexOf('Open the topic') > 0 && m.html.indexOf('href="' + L.SITE + '/board.html#' + A + '"') > 0 && m.text.indexOf('Open the topic: ' + L.SITE + '/board.html#' + A) > 0, 'its button opens that very topic, ready for a reply');
+
+  m = L.composeActivity('posts', [{ t: t0, by: 'Pat', text: 'For Nate really', id: A, topic: A, tags: ['nate'] }]); all.push(m);
+  eq(m.subject, 'Pat posted on the board: For Nate really', 'Mike, not tagged: an ordinary alert');
+  ok(m.text.indexOf('(Tagged: Nate.)') > 0, 'that still says who the post was for');
+
+  m = L.composeActivity('posts', [{ t: t0, by: 'Pat', text: 'For Nate really', id: A, topic: A, tags: ['nate', 'mike'] }], { reader: 'nate', nudge: true }); all.push(m);
+  eq(m.subject, 'Pat tagged you on the board: For Nate really', 'the same post in Nate\'s inbox says he was tagged');
+  ok(m.text.indexOf('(Tagged: you and Mike.)') > 0 && m.text.indexOf('You got this because you were tagged') > 0 && m.text.indexOf('Sunday') < 0, 'names who else was, and says why he got it');
+
+  m = L.composeActivity('posts', [{ t: t0, by: 'Mike', text: 'Yes or no on pricing by Friday', id: A, topic: A, urgent: true, tags: ['nate'] }], { reader: 'pat', nudge: true }); all.push(m);
+  eq(m.subject, 'For all three of us, from Mike: Yes or no on pricing by Friday', 'a post sent to all three says so in the subject');
+  ok(m.html.indexOf('Mike sent this to all three of us') > 0 && m.text.indexOf('(Sent to all three of us.)') > 0 && m.text.indexOf('Tagged:') < 0, 'and in the email, instead of listing tags');
+
+  m = L.composeActivity('posts', [{ t: t0, by: 'Nate', text: 'Looks good to me', id: B, topic: A, re: { by: 'Pat', text: 'Can you <i>check</i> the deck?' } }]); all.push(m);
+  eq(m.subject, 'Nate replied on the board: Looks good to me', 'a reply says it is a reply');
+  ok(m.text.indexOf('(In reply to Pat: “Can you <i>check</i> the deck?”)') > 0 && m.html.indexOf('In reply to Pat: “Can you &lt;i&gt;check&lt;/i&gt; the deck?”') > 0 && m.html.indexOf('<i>check</i>') < 0, 'quotes what it answers, escaped');
+  ok(m.html.indexOf('href="' + L.SITE + '/board.html#' + A + '"') > 0 && m.html.indexOf('#' + B) < 0, 'and links to the topic, not to the reply alone');
+
+  m = L.composeActivity('posts', [{ t: t0, by: 'Pat', text: 'one', id: A, topic: A, tags: ['nate'] }, { t: t0, by: 'Mike', text: 'two', id: B, topic: B, urgent: true }], { reader: 'nate', nudge: true }); all.push(m);
+  eq(m.subject, '2 posts on the board for you, 1 sent to all three of us', 'several at once arrive as one email');
+  ok(m.html.indexOf('Open the board') > 0 && m.html.indexOf('/board.html#') < 0, 'which opens the board when they are in different topics');
+  m = L.composeActivity('posts', [{ t: t0, by: 'Pat', text: 'one', id: A, topic: A }, { t: t0, by: 'Nate', text: 'two', id: B, topic: A, re: { by: 'Pat', text: 'one' } }]); all.push(m);
+  ok(m.subject === '2 new posts on the board' && m.html.indexOf('href="' + L.SITE + '/board.html#' + A + '"') > 0, 'and the topic itself when they are all in one');
+
+  ok(all.every((x) => !/undefined|NaN|\[object Object\]/.test(x.subject + x.html + x.text)), 'no junk in any of them');
+  ok(all.every((x) => (x.html.match(/<table/g) || []).length === (x.html.match(/<\/table>/g) || []).length && (x.html.match(/<div/g) || []).length === (x.html.match(/<\/div>/g) || []).length), 'every one is well-formed');
+  ok(all.every((x) => !/background\s*:/.test(x.html) && /<td bgcolor="#141B22" style="background-color:#141B22;border-radius:999px;"><a href="https:\/\/brotherbeam-hub\.vercel\.app\//.test(x.html)), 'and keeps its colours in Gmail');
+
+  // The daily and weekly emails: a reply says what it answers, and every post links to its topic.
+  const posts = [{ by: 'Pat', at: ago(0.5), text: 'Topic about pricing' }];
+  const top = L.postsOf({ messages: posts })[0].id;
+  posts.push({ id: B, by: 'Nate', at: ago(0.2), text: 'My reply on pricing', re: top });
+  const data = { progress: { items: {}, messages: posts }, roadmap: { now: [], next: [] }, meetings: { meetings: [] }, files: [], whatsnew: { entries: [] }, open: [], closed: { closed: [] } };
+  for (const daily of [true, false]) {
+    const c = L.compose(data, NOW, { daily: daily });
+    const name = daily ? 'the daily email' : 'the weekly email';
+    ok(c.counts.posts === 2 && c.text.indexOf('- Nate, replying to Pat (') > 0 && c.html.indexOf('replying to Pat &middot;') > 0, name + ': a reply says who it answers');
+    eq([c.text.split('Open this topic: ' + L.SITE + '/board.html#' + top).length - 1, c.html.split('href="' + L.SITE + '/board.html#' + top + '"').length - 1], [2, 2], name + ': the topic and its reply both link to the topic');
+    ok(!/undefined|NaN/.test(c.html + c.text) && !/background\s*:/.test(c.html), name + ': still clean');
+  }
 }
 
 // ---------------------------------------------------------------- the meeting log

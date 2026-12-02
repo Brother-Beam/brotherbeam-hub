@@ -226,7 +226,11 @@ group('Board endpoint');
   db['beam-progress'] = { value: { items: { outline: { status: 'progress', by: 'someone', at: '2026-11-23T20:00:00.000Z' } }, messages: JSON.parse(JSON.stringify(oldPosts)) }, version: 7 };
 
   let r = await hit(board, 'GET');
-  eq([r.code, r.body.messages, Object.keys(r.body.items), r.body.sandbox], [200, oldPosts, ['outline'], false], 'GET returns the board exactly as stored');
+  const oldIds = r.body.messages.map((m) => m.id);
+  eq([r.code, r.body.messages.map((m) => ({ by: m.by, at: m.at, text: m.text })), Object.keys(r.body.items), r.body.sandbox], [200, oldPosts, ['outline'], false], 'GET returns the board as stored');
+  ok(oldIds.length === 2 && oldIds.every(L.isPostId) && oldIds[0] !== oldIds[1], 'and gives each old post an id, so it can be replied to');
+  eq([(await hit(board, 'GET')).body.messages.map((m) => m.id), r.body.people.map((p) => p.key)], [oldIds, ['nate', 'pat', 'mike']], 'the same ids every time, with the three of us for the Tag buttons');
+  eq(db['beam-progress'].value.messages, oldPosts, 'reading the board changes nothing that is stored');
   r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'hello' });
   eq([r.code, r.body.ok, r.body.board.messages.length], [201, true, 3], 'a post is added, and the reply carries the whole up-to-date board');
   eq(db['beam-progress'].value.messages.slice(0, 2), oldPosts, 'the posts that were already there are untouched');
@@ -273,6 +277,27 @@ group('Board endpoint');
   eq([v.items.outline.status, v.items.process.status, v.items.sandbox.status], ['todo', 'progress', 'done'], 'all 3 status changes took');
   eq(v.messages.slice(0, 2), oldPosts, 'and the original posts are still first, still untouched');
   ok(conflicts > c0, 'it really was contended (' + (conflicts - c0) + ' collisions caught and retried)');
+
+  // Topics and replies.
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'Replying to Nate', re: oldIds[0], tags: ['nate'], urgent: false });
+  eq([r.code, r.body.post.re, r.body.post.tags, 'urgent' in r.body.post, r.body.post.text], [201, oldIds[0], ['nate'], false, 'Replying to Nate'], 'a reply is filed in its topic, with who it is for, and the reply to the page says so');
+  const firstReply = r.body.post.id;
+  r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'Answering the reply', re: firstReply, urgent: true });
+  eq([r.code, r.body.post.re, r.body.post.urgent], [201, oldIds[0], true], 'answering a reply lands in the same topic');
+  eq(db['beam-progress'].value.messages.slice(0, 2), oldPosts, 'the old posts are still stored exactly as they were');
+  let n0 = db['beam-progress'].value.messages.length;
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'To nowhere', re: 'pzzzzzzzzzzzzzz' });
+  eq([r.code, db['beam-progress'].value.messages.length], [404, n0], 'a reply to a post that is not on the board is refused, and nothing is saved');
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'To nonsense', re: '../../x' });
+  eq([r.code, db['beam-progress'].value.messages.length], [400, n0], 'and so is a reply to something that is not a post id');
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'Replying to Nate', re: oldIds[0] });
+  eq([r.code, r.body.duplicate, r.body.post.id, db['beam-progress'].value.messages.length], [200, true, firstReply, n0], 'a double-clicked reply is not posted twice, and the page is handed the one that was');
+  const replies = [];
+  for (let i = 0; i < 12; i++) replies.push(hit(board, 'POST', { action: 'post', by: 'P' + (i % 3), text: 'reply burst ' + i, re: oldIds[1] }));
+  eq((await Promise.all(replies)).map((x) => x.code).filter((code) => code === 201).length, 12, '12 replies to one topic at the same instant: every one is accepted');
+  r = await hit(board, 'GET');
+  eq(r.body.messages.filter((m) => m.re === oldIds[1] && m.text.indexOf('reply burst ') === 0).length, 12, 'and all 12 are in that topic');
+  ok(new Set(r.body.messages.map((m) => m.id)).size === r.body.messages.length && r.body.messages.every((m) => !m.re || r.body.messages.some((t) => t.id === m.re && !t.re)), 'every post has its own id, and every reply points at a real topic');
 
   const realBefore = JSON.stringify(db['beam-progress']);
   r = await hit(board, 'POST', { action: 'post', by: 'T', text: 'sandbox post' }, { sandbox: '1' });
@@ -536,6 +561,67 @@ group('The outbox: email handed to Claude to deliver');
   eq([r.code, r.body.count], [200, 1], 'if the Library cannot be read, the other alerts still come through');
   globalThis.__blobsBroken = false;
   await hit(outbox, 'POST', { sent: [r.body.mail[0].key] }, PW);
+
+  // Tags, and posts sent to all three. Nate and Pat get these; Mike's alert already covers every post.
+  {
+    const collect = async () => (await hit(outbox, 'GET', null, PW)).body.mail;
+    const send = async (mail) => { await hit(outbox, 'POST', { sent: mail.map((m) => m.key) }, PW); };
+    const to = (mail) => mail.map((m) => m.to + ': ' + m.subject).sort();
+    await send(await collect());
+
+    await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'Nate, can you check the deck?', tags: ['nate'] });
+    let mail = await collect();
+    eq(to(mail), ['mike: Pat posted on the board: Nate, can you check the deck?', 'nate: Pat tagged you on the board: Nate, can you check the deck?'], 'Pat tags Nate: Nate is emailed, Mike gets his usual alert, Pat gets nothing');
+    const nateMail = mail.find((m) => m.to === 'nate');
+    ok(/^a\|for-nate\|/.test(nateMail.key) && nateMail.html && nateMail.text.indexOf('You got this because you were tagged') > 0 && /board\.html#p[a-z0-9]+/.test(nateMail.text), 'Nate\'s email says why he got it and links to the topic');
+    eq((await collect()).length, 0, 'collected again a moment later: nothing is handed out twice');
+    await send(mail);
+    eq((await collect()).length, 0, 'and once reported sent, never again');
+
+    r = await hit(board, 'POST', { action: 'post', by: 'Mike', text: 'Yes or no on pricing by Friday', urgent: true });
+    const pricing = r.body.post.id;
+    mail = await collect();
+    eq(to(mail), ['nate: For all three of us, from Mike: Yes or no on pricing by Friday', 'pat: For all three of us, from Mike: Yes or no on pricing by Friday'], 'Mike sends a post to all three: Nate and Pat are emailed, and Mike is not emailed his own post');
+    await send(mail);
+
+    await hit(board, 'POST', { action: 'post', by: 'Nate Treadwell', text: 'Yes from me. @Mike, can you draft it?', re: pricing });
+    mail = await collect();
+    eq(to(mail), ['mike: Nate Treadwell tagged you on the board: Yes from me. @Mike, can you draft it?'], 'Nate replies and writes @Mike: only Mike is emailed, and it says he was tagged');
+    ok(mail[0].text.indexOf('In reply to Mike: “Yes or no on pricing by Friday”') > 0 && mail[0].text.indexOf('board.html#' + pricing) > 0, 'the email quotes what was answered and opens that topic');
+    await send(mail);
+
+    await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'Call moved to 3 PM', urgent: true });
+    await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'An ordinary update' });
+    mail = await collect();
+    eq(to(mail), ['mike: 2 new posts on the board, 1 sent to all three of us', 'nate: For all three of us, from Pat: Call moved to 3 PM'], 'Pat sends one to all three and posts an ordinary update: Nate hears only about the first, and Pat about neither');
+    r = await hit(outbox, 'POST', { sent: [mail.find((m) => m.to === 'nate').key] }, PW);
+    eq(r.body.recorded, 1, 'reporting Nate\'s as sent');
+    put('beam-alert-state', Object.assign({}, db['beam-alert-state'].value, { claim: {} }));   // Mike's was collected but never sent; its claim lapses
+    mail = await collect();
+    eq(to(mail), ['mike: 2 new posts on the board, 1 sent to all three of us'], 'leaves Mike\'s to be offered again, and does not resend Nate\'s');
+    await send(mail);
+
+    // The very first tag must not be missed, however long before the first collection it was posted.
+    const st = JSON.parse(JSON.stringify(db['beam-alert-state'].value));
+    delete st.seen['for-nate']; delete st.seen['for-pat'];
+    put('beam-alert-state', st);
+    const cur = db['beam-progress'].value;
+    put('beam-progress', { items: cur.items, messages: [{ id: 'pmx2firsttag000', by: 'Mike', at: minsAgo(180), text: 'Tagged three hours before any collection', tags: ['nate'] }] });
+    mail = await collect();
+    eq(to(mail), ['nate: Mike tagged you on the board: Tagged three hours before any collection'], 'a tag made hours before nudges were first collected still reaches the person');
+    await send(mail);
+
+    // A dry look at the sandbox board: how the emails for a post are checked without a real post.
+    await hit(board, 'POST', { action: 'reset' }, { sandbox: '1' });
+    await hit(board, 'POST', { action: 'post', by: 'Tester (testing)', text: 'TEST tagging Pat in the sandbox', tags: ['pat'] }, { sandbox: '1' });
+    const stateBefore = JSON.stringify(db['beam-alert-state']);
+    r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1', sandbox: '1' });
+    eq(to(r.body.mail), ['mike: Tester (testing) posted on the board: TEST tagging Pat in the sandbox', 'pat: Tester (testing) tagged you on the board: TEST tagging Pat in the sandbox'], 'a dry look at the sandbox shows the emails a post there would cause');
+    eq(JSON.stringify(db['beam-alert-state']), stateBefore, 'and changes nothing');
+    r = await hit(outbox, 'GET', null, { pw: 'scooter', sandbox: '1' });
+    eq(r.body.count, 0, 'a real collection never reads the sandbox, even when asked to');
+    await hit(board, 'POST', { action: 'reset' }, { sandbox: '1' });
+  }
 
   // The weekly summary. These pin the clock to a Sunday evening, then a Tuesday.
   put('beam-digest-state', { lastDaily: '2099-01-01' });

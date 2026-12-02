@@ -2,6 +2,7 @@
 // rule here can be unit-tested without a server (see tools/test-logic.js).
 //
 //   suggestions  validating one, adding it to the queue, deciding which ones are closed
+//   the board    posts, topics and replies, who a post is for, and who is emailed about it
 //   schedule     "is it Sunday evening in Mountain time, and has this week's email gone?"
 //   email        turning a week of hub activity into the digest (HTML + plain text)
 
@@ -25,6 +26,28 @@ export function clip(s, n) {
   const sp = cut.lastIndexOf(' ');
   return (sp > n * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s.,;:—-]+$/, '') + '…';
 }
+
+// ---------- the three of us ----------
+// Names are typed freely ("Nate", "nate t", "Nathan Treadwell"), so a person is recognised
+// by the first word of what they typed. key is how a person is stored in a post's tags and
+// how an email to them is addressed in the outbox: a role, never an address.
+export const FOUNDERS = [
+  { key: 'nate', name: 'Nate', names: ['nate', 'nathan', 'nathaniel'] },
+  { key: 'pat', name: 'Pat', names: ['pat', 'patrick'] },
+  { key: 'mike', name: 'Mike', names: ['mike', 'michael'] },
+];
+export function founderOf(by) {
+  const first = (String(by || '').trim().toLowerCase().split(/\s+/)[0] || '').replace(/[^a-z]/g, '');
+  if (!first) return '';
+  for (let i = 0; i < FOUNDERS.length; i++) if (FOUNDERS[i].names.indexOf(first) >= 0) return FOUNDERS[i].key;
+  return '';
+}
+export function founderName(key) {
+  for (let i = 0; i < FOUNDERS.length; i++) if (FOUNDERS[i].key === key) return FOUNDERS[i].name;
+  return '';
+}
+// What the board page is given, to draw the "Tag" buttons and to hide your own.
+export function people() { return FOUNDERS.map(function (f) { return { key: f.key, name: f.name, names: f.names.slice() }; }); }
 
 // ---------- suggestions ----------
 
@@ -251,6 +274,19 @@ export function composeAlert(entries, openCount, nowMs) {
 
 export const ACTIVITY_KINDS = ['posts', 'statuses', 'meetings', 'files'];
 
+// Mike hears about every post. Nate and Pat hear straight away only about a post that tags
+// them, or one sent to all three of us; everything else reaches them in the daily email.
+// Those emails are "nudges". Each person's are tracked exactly like the kinds above, under
+// the kind 'for-nate' or 'for-pat'. Mike has no nudge kind: his alert about the post already
+// says when it tags him or was sent to all three, so he is never emailed twice for one post.
+export const ADMIN_KEY = 'mike';
+export const NUDGE_KEYS = FOUNDERS.map(function (f) { return f.key; }).filter(function (k) { return k !== ADMIN_KEY; });
+export function nudgeKind(key) { return 'for-' + key; }
+export function nudgeKey(kind) {
+  const k = String(kind == null ? '' : kind);
+  return (k.indexOf('for-') === 0 && NUDGE_KEYS.indexOf(k.slice(4)) >= 0) ? k.slice(4) : '';
+}
+
 // Whose actions Mike does not need to hear about: his own. Matched on the first word of the
 // name someone typed, so "Mike", "mike f" and "Michael FitzGerald" all count.
 export function adminNames(str) { return String(str == null || str === '' ? 'mike,michael' : str).toLowerCase().split(/[\s,;]+/).filter(Boolean); }
@@ -263,7 +299,19 @@ function isoOf(x) { const n = x instanceof Date ? x.getTime() : ms(x); return n 
 
 // Turns each kind of stored data into the same simple list: { t: when, by: who, ...details }.
 export const activityItems = {
-  posts: function (board) { return (board.messages || []).map(function (m) { return { t: isoOf(m.at), by: m.by, text: m.text }; }); },
+  // A post also says which topic it is in, what it replies to, who it tags, and whether it
+  // was sent to all three, so the email can say so and link straight to the topic.
+  posts: function (board) {
+    const all = postsOf(board), byId = {};
+    all.forEach(function (p) { byId[p.id] = p; });
+    return all.map(function (m) {
+      const x = { t: isoOf(m.at), by: m.by, text: m.text, id: m.id, topic: m.re || m.id };
+      if (m.re) x.re = { by: byId[m.re].by, text: byId[m.re].text };
+      if (m.tags) x.tags = m.tags;
+      if (m.urgent) x.urgent = true;
+      return x;
+    });
+  },
   statuses: function (board) { return Object.keys(board.items || {}).map(function (id) { const x = board.items[id] || {}; return { t: isoOf(x.at), by: x.by, id: id, status: x.status }; }); },
   meetings: function (list) {
     return (list || []).map(function (m) {
@@ -272,6 +320,13 @@ export const activityItems = {
   },
   files: function (blobs, by) { return (blobs || []).map(function (f) { return { t: isoOf(f.uploadedAt), by: by || '', name: baseName(f.pathname), size: f.size }; }); },
 };
+// The posts one person should be emailed about straight away: the ones that tag them and the
+// ones sent to all three of us. Never their own.
+export function nudgeItems(board, key) {
+  return activityItems.posts(board).filter(function (x) {
+    return (x.urgent || (x.tags || []).indexOf(key) >= 0) && founderOf(x.by) !== key;
+  });
+}
 export function roadmapTitles(roadmap) {
   const out = {}, r = roadmap || {};
   [].concat(Array.isArray(r.now) ? r.now : [], Array.isArray(r.next) ? r.next : []).forEach(function (x) { if (x && x.id) out[x.id] = String(x.t || x.id); });
@@ -289,14 +344,16 @@ export function roadmapTitles(roadmap) {
 //   send   email { pending }, then record it with finishActivity(advanceTo)
 // The first time a kind is looked at there is no "told up to" time yet, so it starts a
 // minute back: nothing older is ever emailed as a backlog, but the action that caused
-// this very first look still counts as news.
+// this very first look still counts as news. (opts.fromStart skips that and counts
+// everything: nudges use it, because a post could not tag anyone before nudges existed, so
+// there is no backlog to protect against, and a first tag must never be missed.)
 const FIRST_LOOK_BACK_MS = 60 * 1000;
 export function decideActivity(state, kind, items, nowMs, opts) {
   const o = opts || {};
   const s = (state && typeof state === 'object') ? state : {};
   const nowIso = new Date(nowMs).toISOString();
   const had = !!(s.seen && s.seen[kind]);
-  const seen = had ? s.seen[kind] : new Date(nowMs - FIRST_LOOK_BACK_MS).toISOString();
+  const seen = had ? s.seen[kind] : new Date(o.fromStart ? 0 : nowMs - FIRST_LOOK_BACK_MS).toISOString();
   const withSeen = function (iso) { const n = Object.assign({}, s, { seen: Object.assign({}, s.seen || {}) }); n.seen[kind] = iso; return n; };
   // On a first look the starting point has to be stored whatever else happens.
   const keep = function (status) { return had ? { status: status } : { status: status, next: withSeen(seen) }; };
@@ -349,6 +406,9 @@ const ACTIVITY_MAIL = {
 const ACTIVITY_SHOWN = 10;
 
 // The activity alert. ctx.titles maps roadmap step ids to their titles (for statuses).
+// For posts, ctx.reader is whose inbox it is going to ('mike' unless told otherwise), so the
+// email can say "tagged you"; ctx.nudge is true when it goes to someone only because they
+// were tagged or it was sent to all three.
 export function composeActivity(kind, pending, ctx) {
   const c = ctx || {};
   const about = ACTIVITY_MAIL[kind];
@@ -360,12 +420,39 @@ export function composeActivity(kind, pending, ctx) {
   const stepTitle = function (x) { return (c.titles && Object.prototype.hasOwnProperty.call(c.titles, x.id)) ? c.titles[x.id] : String(x.id); };
   const stepLabel = function (x) { return Object.prototype.hasOwnProperty.call(STATUS, x.status) ? STATUS[x.status][0] : String(x.status); };
   let subject, headline, blocks, lines;
+  let button = about.button, href = SITE + about.path;
+  let tail = 'You get these as they happen. Sunday’s email is the recap for all three of us.';
 
   if (kind === 'posts') {
-    headline = n === 1 ? who2(one) + ' posted on the board' : n + ' new posts on the board';
-    subject = n === 1 ? headline + ': ' + clip(one.text, 70) : headline;
-    blocks = shown.map(function (x) { return alertBlock(strong(who2(x)) + ' &middot; ' + esc(when(x)), esc(x.text).replace(/\n/g, '<br>')); });
-    lines = shown.map(function (x) { return who2(x) + ' · ' + when(x) + '\n' + x.text; });
+    const reader = c.reader || ADMIN_KEY;
+    const forYou = function (x) { return (x.tags || []).indexOf(reader) >= 0; };
+    const tagged = function (x) { return (x.tags || []).map(function (k) { return k === reader ? 'you' : founderName(k); }).filter(Boolean); };
+    // The small line under a post: what it answers, and who it was for.
+    const note = function (x) {
+      const bits = [];
+      if (x.re) bits.push('In reply to ' + who2(x.re) + ': “' + clip(x.re.text, 90) + '”');
+      if (x.urgent) bits.push('Sent to all three of us.');
+      else if (tagged(x).length) bits.push('Tagged: ' + joinAnd(tagged(x)) + '.');
+      return bits.join(' ');
+    };
+    if (n === 1) {
+      headline = one.urgent ? who2(one) + ' sent this to all three of us'
+        : forYou(one) ? who2(one) + ' tagged you on the board'
+          : who2(one) + (one.re ? ' replied on the board' : ' posted on the board');
+      subject = (one.urgent ? 'For all three of us, from ' + who2(one) : headline) + ': ' + clip(one.text, 70);
+    } else {
+      const toAll = all.filter(function (x) { return x.urgent; }).length;
+      headline = c.nudge ? n + ' posts on the board for you' : n + ' new posts on the board';
+      subject = headline + (toAll ? ', ' + toAll + ' sent to all three of us' : '');
+    }
+    blocks = shown.map(function (x) { return alertBlock(strong(who2(x)) + ' &middot; ' + esc(when(x)), esc(x.text).replace(/\n/g, '<br>'), note(x)); });
+    lines = shown.map(function (x) { return who2(x) + ' · ' + when(x) + '\n' + x.text + (note(x) ? '\n(' + note(x) + ')' : ''); });
+    // When everything shown is in one topic, the button opens that topic, ready for a reply.
+    const topics = {};
+    shown.forEach(function (x) { topics[isPostId(x.topic) ? x.topic : ''] = 1; });
+    const only = Object.keys(topics);
+    if (only.length === 1 && only[0]) { button = 'Open the topic'; href = SITE + about.path + '#' + only[0]; }
+    if (c.nudge) tail = 'You got this because you were tagged, or because it was sent to all three of us. Everything else on the board comes in the daily email.';
   } else if (kind === 'statuses') {
     headline = n === 1 ? 'Roadmap update' : n + ' roadmap updates';
     subject = n === 1 ? who2(one) + ' moved "' + stepTitle(one) + '" to ' + stepLabel(one) : headline;
@@ -388,10 +475,9 @@ export function composeActivity(kind, pending, ctx) {
     lines = shown.map(function (x) { return (x.by ? who2(x) + ' · ' : '') + when(x) + '\n' + (x.name || 'Untitled file') + (fmtSize(x.size) ? ' (' + fmtSize(x.size) + ')' : ''); });
   }
 
-  const foot = (n > shown.length ? 'Showing the latest ' + shown.length + ' of ' + n + '. ' : '') + 'You get these as they happen. Sunday’s email is the recap for all three of us.';
-  const href = SITE + about.path;
-  const html = alertShell({ subject: subject, preheader: clip(lines[lines.length - 1] || '', 120), tag: about.tag, headline: headline, blocks: blocks.join(''), button: about.button, href: href, foot: foot });
-  const text = [headline, ''].concat(lines.map(function (l) { return l + '\n'; })).concat([foot, about.button + ': ' + href]).join('\n');
+  const foot = (n > shown.length ? 'Showing the latest ' + shown.length + ' of ' + n + '. ' : '') + tail;
+  const html = alertShell({ subject: subject, preheader: clip(lines[lines.length - 1] || '', 120), tag: about.tag, headline: headline, blocks: blocks.join(''), button: button, href: href, foot: foot });
+  const text = [headline, ''].concat(lines.map(function (l) { return l + '\n'; })).concat([foot, button + ': ' + href]).join('\n');
   return { subject: subject, html: html, text: text };
 }
 
@@ -454,7 +540,8 @@ export function dailyDue(now, state) {
 // Each email in the outbox has a key saying what it covers, so that reporting it sent
 // records exactly that. Returns null for anything that is not a key the hub would issue.
 //   s|id,id        suggestion alerts for those suggestions
-//   a|kind|time    an activity alert covering that kind up to that time
+//   a|kind|time    an activity alert covering that kind up to that time (the kind is one of
+//                  ACTIVITY_KINDS, or a nudge kind such as for-nate)
 //   w|YYYY-MM-DD   the weekly summary for the week ending that Sunday
 //   d|YYYY-MM-DD   the daily email for that day
 export function parseOutboxKey(key, nowMs) {
@@ -465,7 +552,7 @@ export function parseOutboxKey(key, nowMs) {
   }
   if (parts[0] === 'a' && parts.length === 3) {
     const t = ms(parts[2]);
-    if (ACTIVITY_KINDS.indexOf(parts[1]) < 0 || !t || t > nowMs + 60000) return null;   // never mark the future as told
+    if ((ACTIVITY_KINDS.indexOf(parts[1]) < 0 && !nudgeKey(parts[1])) || !t || t > nowMs + 60000) return null;   // never mark the future as told
     return { type: 'a', kind: parts[1], upTo: new Date(t).toISOString() };
   }
   if ((parts[0] === 'w' || parts[0] === 'd') && parts.length === 2) {
@@ -492,7 +579,11 @@ export function fits(value) { return JSON.stringify(value).length <= STORE_LIMIT
 function who(x) { return tidy(x).replace(/\s+/g, ' ').slice(0, MAX_NAME) || 'someone'; }
 function isDay(d) { return /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !isNaN(Date.parse(d + 'T12:00:00Z')); }
 
-// The board: { items: { [stepId]: { status, by, at } }, messages: [{ by, at, text }] }
+// The board: { items: { [stepId]: { status, by, at } }, messages: [post, post, ...] }
+// A post: { id, by, at, text } and, only when they apply:
+//   re      the id of the post that opened the topic this one replies in
+//   tags    who it is for: founder keys, for example ['nate']
+//   urgent  true when it was sent to all three of us
 export function boardOf(value) {
   const v = (value && typeof value === 'object') ? value : {};
   return {
@@ -506,19 +597,83 @@ export function stepIds(roadmap) {
     .map(function (x) { return x && x.id; }).filter(Boolean).map(String);
 }
 
+const POST_ID = /^p[a-z0-9]{6,24}$/;
+export function isPostId(id) { return typeof id === 'string' && POST_ID.test(id); }
+export function newPostId(nowMs) { return 'p' + nowMs.toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, '0'); }
+
+// The board as everything else reads it: every post with an id, and every reply pointing at
+// the post that opened its topic. Posts from before topics existed were stored without an
+// id. Theirs is worked out from the moment they were posted, which never changes, so those
+// stored posts are left exactly as they are and still get the same id every time.
+// A reply whose topic cannot be found is shown as a topic of its own: never dropped.
+export function postsOf(board) {
+  const raw = (board && Array.isArray(board.messages)) ? board.messages : [];
+  const used = {}, out = [];
+  raw.forEach(function (m, i) {
+    if (!m || typeof m !== 'object') return;
+    let id = isPostId(m.id) ? m.id : 'p' + ms(m.at).toString(36).padStart(8, '0') + 'old';
+    if (used[id]) id = id + 'x' + i;
+    used[id] = 1;
+    const p = { id: id, by: m.by, at: m.at, text: m.text };
+    if (isPostId(m.re)) p.re = m.re;
+    const tags = (Array.isArray(m.tags) ? m.tags : []).filter(function (k) { return !!founderName(k); });
+    if (tags.length) p.tags = tags;
+    if (m.urgent === true) p.urgent = true;
+    out.push(p);
+  });
+  const top = {};
+  out.forEach(function (p) { if (!p.re) top[p.id] = 1; });
+  out.forEach(function (p) { if (p.re && !top[p.re]) { delete p.re; top[p.id] = 1; } });
+  return out;
+}
+
+// Who a post is for: the people picked on the page, plus anyone written as @Name in the
+// text (@all or @everyone is all three). Never the person posting.
+export function tagsFor(picked, text, by) {
+  const want = {};
+  (Array.isArray(picked) ? picked : []).forEach(function (k) { want[String(k).toLowerCase()] = 1; });
+  String(text || '').replace(/(^|[^a-z0-9_.@])@([a-z]+)/gi, function (all, before, word) {
+    const w = word.toLowerCase();
+    FOUNDERS.forEach(function (f) { if (w === 'all' || w === 'everyone' || f.names.indexOf(w) >= 0) want[f.key] = 1; });
+    return all;
+  });
+  const me = founderOf(by);
+  return FOUNDERS.map(function (f) { return f.key; }).filter(function (k) { return want[k] === 1 && k !== me; });
+}
+
+// Turns what the page sent into a post, or says exactly why it cannot. body.re is the id of
+// the post being answered, body.tags who it is for, body.urgent whether to email all three.
 export function buildPost(body, nowMs) {
   const b = bodyOf(body);
   const text = tidy(b.text);
   if (!text) return { ok: false, status: 400, error: 'Write your update first.' };
   if (text.length > MAX_TEXT) return { ok: false, status: 400, error: 'That is ' + text.length + ' characters. Keep a post under ' + MAX_TEXT + ', or split it into two.' };
-  return { ok: true, post: { by: who(b.by), at: new Date(nowMs).toISOString(), text: text } };
+  const post = { id: newPostId(nowMs), by: who(b.by), at: new Date(nowMs).toISOString(), text: text };
+  if (b.re != null && b.re !== '') {
+    if (!isPostId(b.re)) return { ok: false, status: 400, error: 'That post is not on the board. Reload the page and try again.' };
+    post.re = b.re;
+  }
+  const tags = tagsFor(b.tags, text, post.by);
+  if (tags.length) post.tags = tags;
+  if (b.urgent === true) post.urgent = true;
+  return { ok: true, post: post };
 }
-// Adds a post to the end. Existing posts are never touched or reordered.
+// Adds a post to the end. Existing posts are never touched or reordered. A reply is filed
+// under the post that opened its topic, whichever post in that topic it answered, so a
+// topic is always one level deep. Returns { board, post }, or { duplicate }, { missing }
+// (the post it answers is not on the board) or { full }.
 export function addPost(board, post, nowMs) {
-  const dup = board.messages.find(function (m) { return m && m.by === post.by && m.text === post.text && nowMs - ms(m.at) < DUPLICATE_MS; });
+  const posts = postsOf(board);
+  let entry = post;
+  if (post.re) {
+    const target = posts.find(function (p) { return p.id === post.re; });
+    if (!target) return { missing: true };
+    entry = Object.assign({}, post, { re: target.re || target.id });
+  }
+  const dup = posts.find(function (p) { return p.by === entry.by && p.text === entry.text && (p.re || '') === (entry.re || '') && nowMs - ms(p.at) < DUPLICATE_MS; });
   if (dup) return { duplicate: dup };
-  const next = { items: board.items, messages: board.messages.concat([post]) };
-  return fits(next) ? { board: next } : { full: true };
+  const next = { items: board.items, messages: board.messages.concat([entry]) };
+  return fits(next) ? { board: next, post: entry } : { full: true };
 }
 
 export function buildStatus(body, steps, nowMs) {
@@ -676,8 +831,10 @@ export function summarize(data, nowMs, opts) {
     .filter(function (m) { return inWeek(m.t); })
     .sort(function (a, b) { return b.t - a.t; });
 
-  const posts = (Array.isArray(progress.messages) ? progress.messages : [])
-    .map(function (p) { return Object.assign({}, p, { t: ms(p.at) }); })
+  const everyPost = postsOf(progress), postById = {};
+  everyPost.forEach(function (p) { postById[p.id] = p; });
+  const posts = everyPost
+    .map(function (p) { return Object.assign({}, p, { t: ms(p.at), topic: p.re || p.id, reBy: p.re ? (postById[p.re].by || 'someone') : '' }); })
     .filter(function (p) { return inWeek(p.t); })
     .sort(function (a, b) { return b.t - a.t; });
 
@@ -809,7 +966,8 @@ export function compose(data, nowMs, opts) {
   if (s.posts.length) {
     const shown = s.posts.slice(0, 8);
     body += section('On the board', shown.map(function (p) {
-      return block('<div style="' + P + 'font-size:14px;line-height:1.55;color:' + C.ink + ';"><b style="font-weight:600;">' + esc(p.by || 'someone') + '</b> <span style="color:' + C.faint + ';">&middot; ' + esc(dayShort(p.t)) + '</span><br>' + esc(clip(p.text, 280)) + '</div>');
+      return block('<div style="' + P + 'font-size:14px;line-height:1.55;color:' + C.ink + ';"><b style="font-weight:600;">' + esc(p.by || 'someone') + '</b> <span style="color:' + C.faint + ';">&middot; ' + (p.reBy ? 'replying to ' + esc(p.reBy) + ' &middot; ' : '') + esc(dayShort(p.t)) + '</span><br>' + esc(clip(p.text, 280)) + '</div>'
+        + '<div style="' + P + 'font-size:12px;margin-top:5px;"><a href="' + SITE + '/board.html#' + esc(p.topic) + '" style="color:' + C.accent + ';text-decoration:none;">Open this topic</a></div>');
     }).join('') + more(s.posts.length - shown.length, 'the Message Board'));
   }
 
@@ -882,7 +1040,10 @@ export function compose(data, nowMs, opts) {
   }
   if (s.posts.length) {
     T.push('', 'ON THE BOARD');
-    s.posts.slice(0, 8).forEach(function (p) { T.push('- ' + (p.by || 'someone') + ' (' + dayShort(p.t) + '): ' + clip(p.text, 280)); });
+    s.posts.slice(0, 8).forEach(function (p) {
+      T.push('- ' + (p.by || 'someone') + (p.reBy ? ', replying to ' + p.reBy : '') + ' (' + dayShort(p.t) + '): ' + clip(p.text, 280));
+      T.push('  Open this topic: ' + SITE + '/board.html#' + p.topic);
+    });
     if (s.posts.length > 8) T.push('  + ' + (s.posts.length - 8) + ' more');
   }
   if (s.features.length) {
