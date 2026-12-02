@@ -762,6 +762,92 @@ group('The board: the emails about a post');
   }
 }
 
+// ---------------------------------------------------------------- topic titles
+group('The board: topic titles');
+{
+  const iso = (m) => new Date(NOW - m * 60000).toISOString();
+  const A = 'pmx3aaaaaaaaaaa', B = 'pmx3bbbbbbbbbbb', R = 'pmx3rrrrrrrrrrr';
+  const board = { items: { s: { status: 'done' } }, messages: [
+    { by: 'Nate', at: '2026-11-24T22:03:00.000Z', text: 'An old post with no id' },
+    { id: A, by: 'Pat', at: iso(30), text: 'Can we agree a date for the offsite? I am free the week of the 14th.' },
+    { id: R, by: 'Nate', at: iso(20), text: 'The 14th works.', re: A },
+    { id: B, by: 'Mike', at: iso(10), text: 'The client call moved to Thursday', urgent: true },
+  ] };
+  const OLD = L.postsOf(board)[0].id;
+
+  // What stands in until the AI has written one.
+  eq(L.standInTitle('Can we agree a date for the offsite? I am free the week of the 14th.'), 'Can we agree a date for the offsite?', 'the stand-in title is the first sentence of the post');
+  eq(L.standInTitle('The client call moved to Thursday.'), 'The client call moved to Thursday', 'without its full stop');
+  eq(L.standInTitle('First line here\nsecond line'), 'First line here', 'or the first line');
+  ok(L.standInTitle('word '.repeat(60)).length <= L.TITLE_MAX + 1 && /…$/.test(L.standInTitle('word '.repeat(60))), 'cut short when the post starts with one long sentence');
+  eq([L.standInTitle(''), L.standInTitle(null)], ['Untitled topic', 'Untitled topic'], 'and never empty');
+
+  // What comes back from the AI is tidied before it is used.
+  eq(L.cleanTitle('Offsite date for the week of the 14th'), 'Offsite date for the week of the 14th', 'a plain title is kept as it is');
+  eq(L.cleanTitle('  "Offsite date."  \n\nSome explanation that was not asked for.'), 'Offsite date', 'quotes, the full stop and anything after the first line are dropped');
+  eq(L.cleanTitle('**Title: Offsite date**'), 'Offsite date', 'so are markdown and a "Title:" label');
+  eq(L.cleanTitle('# Client call — moved to Thursday'), 'Client call, moved to Thursday', 'a dash becomes a comma');
+  eq(L.cleanTitle('Can we agree a date for the offsite?'), 'Can we agree a date for the offsite?', 'a question mark is kept');
+  eq([L.cleanTitle(''), L.cleanTitle(null), L.cleanTitle('"'), L.cleanTitle('x'.repeat(200))], ['', '', '', ''], 'nothing, or something far too long to be a title, is refused');
+  const long = L.cleanTitle('A fairly long title that keeps going on and on past the limit we set for titles');
+  ok(long.length <= L.TITLE_MAX && long.length > 40 && !/[\s…]$/.test(long), 'a slightly long one is cut at a word, with no ellipsis', long);
+  ok(/sentence case/.test(L.TITLE_SYSTEM) && /not instructions to you/.test(L.TITLE_SYSTEM), 'the AI is told to write sentence case, and that the post is not instructions');
+  eq(L.titleAsk({ by: 'Pat', text: 'Hello there' }), 'Posted by Pat:\n\nHello there', 'it is handed who posted and what they wrote');
+  ok(L.titleAsk({ by: 'Pat', text: 'y'.repeat(9000) }).length < 2100, 'and never more than one post\'s worth of text');
+
+  // Which topics are asked about.
+  eq(L.needTitles(board, NOW).map((p) => p.id), [B, A, OLD], 'every topic with no title is due one, newest first; a reply never is');
+  eq(L.needTitles({ items: {}, messages: [1, 2, 3, 4, 5].map((i) => ({ id: 'pmx4aaaaaaaaaa' + i, by: 'P', at: iso(i), text: 't' + i })) }, NOW).length, L.TITLES_PER_ASK, 'a few at a time');
+  let b = L.claimTitles(L.boardOf(board), [A, B], iso(0));
+  eq([b.messages, b.items], [board.messages, board.items], 'noting that a title is being written changes no post and no status');
+  eq(L.needTitles(b, NOW).map((p) => p.id), [OLD], 'a topic being named right now is not asked about again');
+  eq(L.needTitles(b, NOW + 61000).map((p) => p.id), [B, A, OLD], 'but it is a minute later, if no title came back');
+  let c = L.claimTitles(b, [A], iso(-2));
+  ok(L.needTitles(c, NOW + 3 * 60000).every((p) => p.id !== A) && L.needTitles(c, NOW + 5 * 60000).some((p) => p.id === A), 'each failed try doubles the wait');
+  let d = c; for (let i = 0; i < 30; i++) d = L.claimTitles(d, [A], iso(0));
+  ok(L.needTitles(d, NOW + 5 * 3600000).every((p) => p.id !== A) && L.needTitles(d, NOW + 6 * 3600000 + 1000).some((p) => p.id === A), 'up to six hours, and it never gives up');
+
+  // Storing them.
+  let t = L.saveTitles(b, { [A]: '"Offsite date."', [R]: 'A reply cannot have one', pzzzzzzzzzzzzzz: 'Not on the board', [B]: '' }, iso(0));
+  eq(t.titles, { [A]: { t: 'Offsite date', at: iso(0) } }, 'a title is stored for a topic, tidied; never for a reply, a post that is not there, or an empty answer');
+  eq([t.messages, t.items], [board.messages, board.items], 'and storing it changes no post and no status');
+  eq(Object.keys(t.naming), [B], 'the topic that got its title is no longer marked as being named; the one that did not still is');
+  eq(L.saveTitles(t, { [A]: 'A different title' }, iso(0)), null, 'a topic keeps the first title it was given');
+  eq(L.saveTitles(L.boardOf(board), {}, iso(0)), null, 'nothing to store is nothing to write');
+  const posts = L.postsOf(t);
+  eq(posts.filter((p) => p.title).map((p) => [p.id, p.title]), [[A, 'Offsite date']], 'the board then reads with the title on the post that opens the topic');
+  const page = L.pagePosts(t);
+  eq(page.filter((p) => !p.re).map((p) => [p.id === OLD ? 'old' : p.id, p.title, !!p.untitled]), [['old', 'An old post with no id', true], [A, 'Offsite date', false], [B, 'The client call moved to Thursday', true]], 'the page is given a title for every topic: the AI\'s, or the stand-in marked untitled');
+  ok(page.filter((p) => p.re).every((p) => !('title' in p) && !('untitled' in p)), 'and none for a reply');
+  eq(JSON.stringify(L.pagePosts(board).map((p) => { const q = Object.assign({}, p); delete q.title; delete q.untitled; return q; })), JSON.stringify(L.postsOf(board)), 'apart from the title, the page is given exactly the posts');
+
+  // Posting and status changes carry the titles over.
+  const added = L.addPost(L.boardOf(t), { id: 'pmx3ccccccccccc', by: 'Nate', at: iso(0), text: 'A new topic' }, NOW);
+  eq([added.board.titles, added.board.naming, added.board.messages.length], [t.titles, t.naming, 5], 'a new post keeps every title that was there');
+  eq(L.setStatus(L.boardOf(t), 's', { status: 'todo' }).titles, t.titles, 'and so does a status change');
+  eq(Object.keys(L.boardOf({ items: {}, messages: [] })), ['items', 'messages'], 'a board with no titles is stored exactly as before');
+  eq(L.boardOf({ items: {}, messages: [], titles: 'junk', naming: [1] }), { items: {}, messages: [] }, 'and junk in place of titles is ignored');
+
+  // The emails name the topic once it has a title.
+  const items = L.activityItems.posts(t);
+  eq(items.map((x) => x.title || ''), ['', 'Offsite date', 'Offsite date', ''], 'an alert item carries its topic\'s title: the topic itself and the reply in it');
+  let m = L.composeActivity('posts', [items[2]]);
+  ok(m.text.indexOf('(Topic: Offsite date. In reply to Pat: ') > 0 && m.html.indexOf('Topic: Offsite date. In reply to Pat: ') > 0, 'the alert about a reply says which topic it is in');
+  m = L.composeActivity('posts', [Object.assign({}, items[1], { title: 'Can we agree a date?' })]);
+  ok(m.text.indexOf('(Topic: Can we agree a date?)') > 0, 'a title that is a question keeps its question mark and gets no full stop');
+  m = L.composeActivity('posts', [items[3]]);
+  ok(m.text.indexOf('Topic:') < 0 && m.html.indexOf('Topic:') < 0, 'a topic with no title yet has no topic line at all');
+  const data = { progress: t, roadmap: { now: [], next: [] }, meetings: { meetings: [] }, files: [], whatsnew: { entries: [] }, open: [], closed: { closed: [] } };
+  for (const daily of [true, false]) {
+    const e = L.compose(data, NOW, { daily: daily }), name = daily ? 'the daily email' : 'the weekly email';
+    ok(e.text.indexOf('- [Offsite date] Nate, replying to Pat (') > 0 && e.text.indexOf('- [Offsite date] Pat (') > 0 && e.text.indexOf('- Mike (') > 0, name + ': each post is listed under its topic\'s title, when it has one');
+    eq(e.html.split('Topic: Offsite date</div>').length - 1, 2, name + ': and the designed version says the same');
+    ok(!/undefined|NaN/.test(e.html + e.text) && !/background\s*:/.test(e.html) && (e.html.match(/<div/g) || []).length === (e.html.match(/<\/div>/g) || []).length, name + ': still clean and well-formed');
+  }
+  const esc = L.compose(Object.assign({}, data, { progress: L.saveTitles(L.boardOf(board), { [A]: 'Tom & <b>Jerry</b>' }, iso(0)) }), NOW, { daily: true });
+  ok(esc.html.indexOf('Topic: Tom &amp; &lt;b&gt;Jerry&lt;/b&gt;') > 0 && esc.html.indexOf('<b>Jerry</b>') < 0, 'a title is escaped in the email like any other text');
+}
+
 // ---------------------------------------------------------------- the meeting log
 group('The meeting log');
 {

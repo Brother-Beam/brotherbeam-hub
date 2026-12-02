@@ -7,9 +7,17 @@
 //        tags    who it is for, e.g. ['nate']: that person gets an email about it
 //        urgent  true to email all three of us about it
 //   POST /api/board { action: 'status', id, status, by }  -> { ok, board }
+//   POST /api/board { action: 'title' }                   -> { ok, named, off, board }
+//        asks the AI to name the topics that have no title yet (a few per call)
 //
 // messages is every post with its id; a reply carries re, the id of the post that opened
-// its topic. people is the three of us, for the page's Tag buttons.
+// its topic. Every topic carries a title: the one the AI wrote for it, or, until that
+// exists, the start of the post, marked untitled. people is the three of us, for the page's
+// Tag buttons. naming says whether asking for titles will do anything (an AI key is set).
+//
+// Titles. Posting never waits for the AI. The page shows the stand-in title at once and
+// sends { action: 'title' } behind the scenes; the outbox does the same before it writes
+// email. Either way a title is stored once and never asked for again (_lib/titles.js).
 //
 // The page never sends the whole board back. It sends one small action, and that action
 // is applied to whatever is stored right then through a versioned read-change-write, so
@@ -24,16 +32,18 @@
 // (beam-progress-sandbox) instead of the real one. That is how this gets tested on the
 // live site without leaving a trace on the founders' board. In the sandbox only, the
 // action 'reset' empties it again.
-import { bodyOf, boardOf, postsOf, people, buildPost, addPost, buildStatus, setStatus, stepIds, fits, activityItems, roadmapTitles } from './_lib/logic.js';
+import { bodyOf, boardOf, pagePosts, people, buildPost, addPost, buildStatus, setStatus, stepIds, fits, activityItems, roadmapTitles } from './_lib/logic.js';
 import { kvGet, kvUpdate, loadSiteJson, storeReady } from './_lib/store.js';
 import { alertActivity, alertState } from './_lib/alerts.js';
+import { nameTopics, titlesReady } from './_lib/titles.js';
 
 export const config = { maxDuration: 30 };
 
 // Roadmap step titles, for the status alert. Read only if an email is actually going out.
 async function titles() { return { titles: roadmapTitles((await loadSiteJson('roadmap.json')).data) }; }
-// What a page is shown: the statuses, and every post with its id and its topic.
-function view(b) { return { items: b.items, messages: postsOf(b) }; }
+// What a page is shown: the statuses, and every post with its id, its topic and (for the
+// post that opens a topic) its title.
+function view(b) { return { items: b.items, messages: pagePosts(b) }; }
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -50,7 +60,7 @@ export default async function handler(req, res) {
         await alertActivity('posts', activityItems.posts(b), null, got[1]);
         await alertActivity('statuses', activityItems.statuses(b), titles, got[1]);
       }
-      res.status(200).json({ items: b.items, messages: postsOf(b), people: people(), updatedAt: cur.updatedAt, sandbox: sandbox });
+      res.status(200).json({ items: b.items, messages: pagePosts(b), people: people(), naming: titlesReady(), updatedAt: cur.updatedAt, sandbox: sandbox });
       return;
     }
     if (req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); res.status(405).json({ error: 'GET or POST' }); return; }
@@ -89,6 +99,14 @@ export default async function handler(req, res) {
       const board = boardOf(saved.value);
       if (!sandbox) await alertActivity('statuses', activityItems.statuses(board), { titles: roadmapTitles(roadmap.data) });
       res.status(200).json({ ok: true, board: view(board) });
+      return;
+    }
+
+    if (body.action === 'title') {
+      // Never an error: if no title could be written, the board comes back as it is.
+      const out = await nameTopics(key);
+      const board = out.board || boardOf((await kvGet(key)).value);
+      res.status(200).json({ ok: true, named: out.named || 0, off: !!out.off, board: view(board) });
       return;
     }
 

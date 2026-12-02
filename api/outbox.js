@@ -34,6 +34,7 @@ import {
 } from './_lib/logic.js';
 import { kvGet, kvUpdate, loadSiteJson, reconcileSuggestions, storeReady } from './_lib/store.js';
 import { gatherWeek, libraryFiles } from './_lib/week.js';
+import { nameTopics } from './_lib/titles.js';
 
 export const config = { maxDuration: 60 };
 
@@ -85,6 +86,10 @@ export default async function handler(req, res) {
       }
 
       // 2. Activity: board posts, roadmap statuses, meetings, Library files.
+      // First give any topic that still has no title one, so the emails can name their topics.
+      // (The page normally does this the moment a topic is posted; this covers the rest.
+      // It never throws, and without a title an email simply leaves the topic line out.)
+      if (!dry) await nameTopics('beam-progress');
       const got = await Promise.all([kvGet(sandbox ? 'beam-progress-sandbox' : 'beam-progress'), kvGet('beam-meetings'), libraryFiles(), dry ? kvGet(ALERT_STATE) : null]);
       const board = boardOf(got[0].value);
       const items = {

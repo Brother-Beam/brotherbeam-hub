@@ -48,8 +48,18 @@ globalThis.fetch = async function (url, opts) {
     if (!siteUp || !(n in files)) return res(404, {});
     return res(200, JSON.parse(files[n]));
   }
+  // The AI that names topics. Each test sets ai.reply to decide what it says back.
+  if (url === 'https://api.anthropic.com/v1/messages') {
+    const ai = globalThis.__ai, body = JSON.parse(opts.body);
+    ai.calls.push({ key: opts.headers['x-api-key'], model: body.model, system: body.system, asked: body.messages[0].content });
+    const out = ai.reply(body);
+    if (out === 'down') throw new Error('network down');
+    return res(out.status, out.body);
+  }
   throw new Error('unexpected fetch ' + url);
 };
+const says = (text) => ({ status: 200, body: { stop_reason: 'end_turn', content: [{ type: 'text', text: text }] } });
+globalThis.__ai = { calls: [], reply: () => says('A title') };
 
 // ---- load the real store.js with fs/path stand-ins ----------------------------------
 // Run from the repo root. The two throwaway copies it writes are git-ignored.
@@ -179,6 +189,7 @@ async function loadHandler(name) {
     .replace("from './_lib/mail.js'", "from './.mail-under-test.mjs'")
     .replace("from './_lib/alerts.js'", "from './.alerts-under-test.mjs'")
     .replace("from './_lib/week.js'", "from './.week-under-test.mjs'")
+    .replace("from './_lib/titles.js'", "from './.titles-under-test.mjs'")
     .replace("from '@vercel/blob'", "from './.blob-under-test.mjs'");
   writeFile('tools/.' + name + '-under-test.mjs', s);
   return (await import('./.' + name + '-under-test.mjs')).default;
@@ -215,6 +226,7 @@ function realLib(name) {
   writeFile('tools/.' + name + '-under-test.mjs', src);
 }
 realLib('alerts');
+realLib('titles');
 siteUp = true;
 files = { 'roadmap.json': JSON.stringify({ now: [{ id: 'outline', own: 'Pat', t: 'Outline a deliverable' }], next: [{ id: 'process', own: 'All three', t: 'Develop the process' }, { id: 'sandbox', own: 'All three', t: 'Put together the sandbox offer' }] }), 'whatsnew.json': '{"entries":[],"declined":[]}' };
 
@@ -697,6 +709,112 @@ group('The outbox: email handed to Claude to deliver');
   brokenKey = '';
   eq(r.code, 502, 'if the store has a problem the collector is told, rather than handed a half-built list');
   noWeekly();
+}
+
+group('Topic titles, end to end (with a fake AI)');
+{
+  const board = await loadHandler('board'), outbox = await loadHandler('outbox');
+  const ai = globalThis.__ai, SB = { sandbox: '1' }, KEY = 'beam-progress-sandbox';
+  const tops = (r) => r.body.board.messages.filter((m) => !m.re);
+  const realBoard = JSON.stringify(db['beam-progress']);
+  db[KEY] = { value: { items: {}, messages: [] }, version: 1 };
+  delete process.env.ANTHROPIC_API_KEY;
+  ai.calls = [];
+
+  // Posting never waits for the AI.
+  let r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'Can we agree a date for the offsite? I am free the week of the 14th.' }, SB);
+  const A = r.body.post.id;
+  eq([r.code, r.body.post.title, r.body.post.untitled, ai.calls.length], [201, 'Can we agree a date for the offsite?', true, 0], 'a new topic is saved at once, showing the start of the post as its title, with no AI call');
+  r = await hit(board, 'GET', null, SB);
+  eq([r.body.naming, r.body.messages[0].untitled], [false, true], 'with no AI key the board says titles are off');
+  r = await hit(board, 'POST', { action: 'title' }, SB);
+  eq([r.code, r.body.off, r.body.named, ai.calls.length, 'titles' in db[KEY].value], [200, true, 0, 0, false], 'and asking for titles does nothing, quietly');
+
+  // With the key, the page's request names the topic.
+  process.env.ANTHROPIC_API_KEY = 'test-key';
+  ai.reply = () => says('"Offsite date for the week of the 14th."');
+  r = await hit(board, 'GET', null, SB);
+  eq([r.body.naming, ai.calls.length], [true, 0], 'with the key the board says titles are on; reading the board still never calls the AI');
+  const before = JSON.stringify(db[KEY].value.messages);
+  r = await hit(board, 'POST', { action: 'title' }, SB);
+  eq([r.code, r.body.named, tops(r)[0].title, 'untitled' in tops(r)[0]], [200, 1, 'Offsite date for the week of the 14th', false], 'the title request has the AI name the topic, and hands back the board with the title on it');
+  eq([ai.calls.length, ai.calls[0].key, ai.calls[0].model, ai.calls[0].system === L.TITLE_SYSTEM, ai.calls[0].asked], [1, 'test-key', 'claude-opus-5-5', true, 'Posted by Pat:\n\nCan we agree a date for the offsite? I am free the week of the 14th.'], 'one call, with the post as the text to name');
+  eq([db[KEY].value.titles[A].t, JSON.stringify(db[KEY].value.messages) === before, 'naming' in db[KEY].value], ['Offsite date for the week of the 14th', true, false], 'the title is stored beside the posts; no post was changed');
+  r = await hit(board, 'POST', { action: 'title' }, SB);
+  eq([r.body.named, ai.calls.length, tops(r)[0].title], [0, 1, 'Offsite date for the week of the 14th'], 'a topic that has its title is never asked about again');
+  r = await hit(board, 'GET', null, SB);
+  eq([r.body.messages[0].title, 'untitled' in r.body.messages[0]], ['Offsite date for the week of the 14th', false], 'and everyone who opens the board sees it');
+
+  // Replies, posts and statuses leave titles alone.
+  ai.reply = () => says('Should never be asked');
+  r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'The 14th works for me.', re: A }, SB);
+  eq([r.code, 'title' in r.body.post, tops(r)[0].title], [201, false, 'Offsite date for the week of the 14th'], 'a reply has no title of its own, and the topic keeps its title');
+  r = await hit(board, 'POST', { action: 'title' }, SB);
+  eq([r.body.named, ai.calls.length], [0, 1], 'a reply is never sent to the AI');
+  r = await hit(board, 'POST', { action: 'status', id: 'outline', status: 'done', by: 'Pat' }, SB);
+  eq([r.code, r.body.board.messages[0].title, db[KEY].value.titles[A].t], [200, 'Offsite date for the week of the 14th', 'Offsite date for the week of the 14th'], 'a status change keeps the titles too');
+
+  // When the AI cannot help, nothing breaks and it is tried again later.
+  r = await hit(board, 'POST', { action: 'post', by: 'Mike', text: 'The client call moved to Thursday.' }, SB);
+  const B = r.body.post.id;
+  for (const [what, reply] of [['is down', () => 'down'], ['returns an error', () => ({ status: 529, body: { error: 'overloaded' } })], ['declines', () => ({ status: 200, body: { stop_reason: 'refusal', content: [] } })], ['says nothing usable', () => says('""')]]) {
+    delete db[KEY].value.naming;                      // as if enough time had passed to try again
+    ai.reply = reply;
+    r = await hit(board, 'POST', { action: 'title' }, SB);
+    const t = tops(r).find((m) => m.id === B);
+    eq([r.code, r.body.named, t.title, t.untitled, B in (db[KEY].value.titles || {})], [200, 0, 'The client call moved to Thursday', true, false], 'if the AI ' + what + ': no error, and the topic keeps showing the start of its post');
+  }
+  let n = ai.calls.length;
+  ai.reply = () => says('Client call moved to Thursday');
+  r = await hit(board, 'POST', { action: 'title' }, SB);
+  eq([r.body.named, ai.calls.length], [0, n], 'right after a failed try it is not asked again (it waits first)');
+  const realNow = Date.now;
+  Date.now = () => realNow() + 61000;
+  r = await hit(board, 'POST', { action: 'title' }, SB);
+  Date.now = realNow;
+  eq([r.body.named, tops(r).find((m) => m.id === B).title, ai.calls.length], [1, 'Client call moved to Thursday', n + 1], 'a minute later it is, and the title lands');
+
+  // Many at once: each topic is asked about once.
+  await hit(board, 'POST', { action: 'reset' }, SB);
+  eq('titles' in db[KEY].value, false, 'emptying the sandbox clears its titles too');
+  for (let i = 0; i < 3; i++) await hit(board, 'POST', { action: 'post', by: 'P' + i, text: 'Topic number ' + i + ' about something' }, SB);
+  ai.calls = [];
+  ai.reply = (body) => says('Named: ' + body.messages[0].content.split('\n\n')[1]);
+  const many = await Promise.all([1, 2, 3, 4, 5, 6].map(() => hit(board, 'POST', { action: 'title' }, SB)));
+  ok(many.every((x) => x.code === 200), 'six title requests at the same instant: every one is answered');
+  eq([ai.calls.length, Object.keys(db[KEY].value.titles).length, db[KEY].value.messages.length], [3, 3, 3], 'three topics, three AI calls, three titles, and no post lost');
+  r = await hit(board, 'GET', null, SB);
+  ok(r.body.messages.every((m) => m.title === 'Named: ' + m.text && !m.untitled), 'each topic got the title written for its own post');
+  // A post made while titles are being written is not lost, and neither are the titles.
+  await hit(board, 'POST', { action: 'post', by: 'Late', text: 'Posted while the AI was thinking' }, SB);
+  const racing = await Promise.all([hit(board, 'POST', { action: 'title' }, SB), hit(board, 'POST', { action: 'post', by: 'Pat', text: 'And another at the same moment' }, SB), hit(board, 'POST', { action: 'status', id: 'process', status: 'progress', by: 'Pat' }, SB)]);
+  ok(racing.every((x) => x.code === 200 || x.code === 201) && db[KEY].value.messages.length === 5 && Object.keys(db[KEY].value.titles).length >= 4 && db[KEY].value.items.process.status === 'progress', 'titles, a new post and a status change at the same moment all land');
+  eq(JSON.stringify(db['beam-progress']) === realBoard, true, 'none of this touched the real board');
+
+  // The outbox names topics before it writes email, so the email can say which topic.
+  const put = (key, value) => { db[key] = { value: value, version: ((db[key] || {}).version || 0) + 1 }; };
+  put('beam-digest-state', { lastSent: '2099-01-01', lastDaily: '2099-01-01' });
+  put('beam-progress', { items: {}, messages: [] });
+  delete db['beam-alert-state'];
+  await hit(outbox, 'GET', null, { pw: 'scooter' });                    // first look: start watching
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'Draft of the pricing page is in the Library.' });
+  const T = r.body.post.id;
+  ai.calls = []; ai.reply = () => says('Pricing page draft');
+  r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1' });
+  let mine = r.body.mail.filter((m) => m.key.indexOf('a|posts|') === 0);
+  eq([mine.length, ai.calls.length, mine[0] && mine[0].text.indexOf('Topic:') < 0, 'titles' in db['beam-progress'].value], [1, 0, true, false], 'a dry look at the outbox never calls the AI and stores nothing');
+  r = await hit(outbox, 'GET', null, { pw: 'scooter' });
+  mine = r.body.mail.filter((m) => m.key.indexOf('a|posts|') === 0);
+  eq([mine.length, ai.calls.length, db['beam-progress'].value.titles[T].t], [1, 1, 'Pricing page draft'], 'a real collection names the topic first');
+  ok(mine[0].text.indexOf('(Topic: Pricing page draft.)') > 0 && mine[0].html.indexOf('Topic: Pricing page draft.') > 0, 'and the email about the post says which topic it is');
+  await hit(outbox, 'POST', { sent: [mine[0].key] }, { pw: 'scooter' });
+  r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'Second topic, while the AI is down.' });
+  ai.reply = () => 'down';
+  r = await hit(outbox, 'GET', null, { pw: 'scooter' });
+  mine = r.body.mail.filter((m) => m.key.indexOf('a|posts|') === 0);
+  ok(r.code === 200 && mine.length === 1 && mine[0].text.indexOf('Second topic, while the AI is down.') > 0 && mine[0].text.indexOf('Topic:') < 0, 'if the AI is down the email still goes out, just without the topic line');
+  delete process.env.ANTHROPIC_API_KEY;
+  ai.reply = () => says('A title');
 }
 
 group('Alerts when the hub can send its own email');
