@@ -36,7 +36,7 @@ When a change adds or alters an email, say so in `whatsnew.json` like any other 
 Each page is one self-contained file: inline `<style>` with the brand tokens, the shared nav bar, then the content. The seven live pages, grouped as they appear in the nav:
 
 - `guide.html` — **Guide** (how to use the hub; **What's new** at the top) · `index.html` — **Our Vision** (the company)
-- `progress.html` — **Our RoadMap** (roadmap steps from `roadmap.json` and the read-only **Suggestions for the hub** queue) · `board.html` — **Message Board** (the founders' posts; its own tab since 2026-12-01, when Nate asked for one clear place to talk) · `documents.html` — **Our Library** (private file store) · `meetings.html` — **Meeting Minutes** (AI-notes parser)
+- `progress.html` — **Our RoadMap** (roadmap steps from `roadmap.json` and the read-only **Suggestions for the hub** queue) · `board.html` — **Message Board** (topics and replies, tags, and "Email all three of us"; its own tab since 2026-12-01, when Nate asked for one clear place to talk; see "The Message Board" below) · `documents.html` — **Our Library** (private file store) · `meetings.html` — **Meeting Minutes** (AI-notes parser)
 - `build.html` — **How I built this** (plain-language explainer for the founders)
 
 Nav is three color-coded groups separated by `.divi` dividers, with neon hover/active glow (cyan `#2DE2E6`, hot pink `#FF2E88`, purple `#B14EFF`). It is duplicated in each page's markup + `<style>`; change all seven together.
@@ -51,7 +51,7 @@ Brand: font **Jost**. Tokens per page — paper `#F3F5F7`, ink `#141B22`, muted 
 
 ## Backend (Vercel serverless functions in `api/`)
 
-- `board.js` — one stored value shared by two pages: the roadmap statuses (`items`, shown on `progress.html`) and the board posts (`messages`, shown on `board.html`). `GET` returns `{ items, messages }`; `POST { action: 'post', by, text }` adds a board post; `POST { action: 'status', id, status, by }` sets one roadmap step's status (the id must exist in `roadmap.json`).
+- `board.js` — one stored value shared by two pages: the roadmap statuses (`items`, shown on `progress.html`) and the board posts (`messages`, shown on `board.html`). `GET` returns `{ items, messages, people }`; `POST { action: 'post', by, text, re?, tags?, urgent? }` adds a post (`re` makes it a reply) and returns `{ board, post }`; `POST { action: 'status', id, status, by }` sets one roadmap step's status (the id must exist in `roadmap.json`).
 - `meetings.js` — the meeting log. `GET` returns `{ meetings }`; `POST { action: 'add', meeting }` appends one (the server assigns its `id` and `at`); `POST { action: 'remove', id }` takes one out.
 - `feedback.js` — the suggestions queue. `GET` returns `{ open, count }` after auto-clean; `POST { by, text, page }` adds one. Browsers can only read and add.
 - `outbox.js` — the email the hub has ready, for the scheduled Claude task to collect and send (see "Email" below).
@@ -66,12 +66,12 @@ No page ever sends a whole stored value back. Every page sends one small action,
 
 | Key | Shape | Written by |
 |---|---|---|
-| `beam-progress` | `{ items: { [stepId]: { status, by, at } }, messages: [{ by, at, text }] }` | `board.js` only |
+| `beam-progress` | `{ items: { [stepId]: { status, by, at } }, messages: [{ id, by, at, text, re?, tags?, urgent? }] }`. The three posts from before 2026-12-01 are stored without an `id` and stay that way | `board.js` only |
 | `beam-meetings` | `{ meetings: [{ id, date, title, disc, decisions[], actionItems[], prog, by, at, source }] }` | `meetings.js` only |
 | `beam-feedback` | `{ feedback: [{ id, by, at, text, page, mailed?, mailClaim? }] }` — open suggestions only. `mailed` (when its alert went out, or `'skip'`) and `mailClaim` are private; `publicEntry()` strips them before anything reaches a browser | `feedback.js` only |
 | `beam-feedback-closed` | `{ closed: [{ id, by, outcome, closedAt }] }` — a tally, never the text | auto-clean only |
 | `beam-digest-state` | `{ lastSent, lastSentAt, lastVia, lastCounts, lastError, lastTest, claim, lastDaily, lastDailyAt, dailyClaim }` — `lastSent`/`claim` are the weekly summary's, `lastDaily`/`dailyClaim` the daily email's | `digest.js` and `outbox.js` |
-| `beam-alert-state` | `{ seen: { posts, statuses, meetings, files }, claim: { [kind]: time }, sent: [times] }` | `_lib/alerts.js` and `outbox.js` |
+| `beam-alert-state` | `{ seen: { posts, statuses, meetings, files, 'for-nate', 'for-pat' }, claim: { [kind]: time }, sent: [times] }` | `_lib/alerts.js` and `outbox.js` |
 | `beam-progress-sandbox`, `beam-meetings-sandbox` | same shapes as the real two | `board.js` / `meetings.js` with `?sandbox=1` (test data only) |
 
 The store has **versioned writes** (see `../api/CLAUDE.md`). Every write to every key goes through `kvUpdate(key, change)`, which reads, applies the change, writes with the version it read, and retries on a conflict. Never write a key any other way. `change()` may run more than once, so it must be free of side effects that add up.
@@ -92,6 +92,7 @@ What gets emailed:
 |---|---|---|
 | A suggestion from the box on any page | Mike | as soon as it is sent |
 | A board post, a roadmap status change, a meeting logged, a file uploaded to the Library | Mike | as soon as it happens |
+| A board post that tags Nate or Pat, or was sent to all three ("nudges") | that person; for "all three", the two who did not post it | as soon as it is posted |
 | The daily email | all three | from 6 PM Mountain on a day when something changed, until noon the next day. Never for a Sunday |
 | The weekly summary | all three | from Sunday 6 PM Mountain until Wednesday 6 PM, written as of Sunday 6 PM |
 
@@ -100,11 +101,11 @@ What gets emailed:
 Mike is not emailed alerts about his own posts, status changes, meetings or uploads. "His own" means the name typed starts with Mike or Michael (`ADMIN_NAMES` in Vercel changes the list). The Library page sends the remembered name in an `x-hub-by` header after its own upload, which is how an upload gets an owner.
 
 **The outbox, `/api/outbox`** (needs `?pw=scooter`):
-- `GET` returns `{ mail: [{ key, to, subject, text, html? }] }`: everything ready right now. `to` is a role, `mike` or `everyone`, never an address. `html` is left out when it is over 12 KB (the weekly summary; a busy day's daily email can be too), because whoever delivers has to hand the body to the mail tool; the plain text goes instead.
+- `GET` returns `{ mail: [{ key, to, subject, text, html? }] }`: everything ready right now. `to` is a role (`mike`, `nate`, `pat` or `everyone`), never an address. `html` is left out when it is over 12 KB (the weekly summary; a busy day's daily email can be too), because whoever delivers has to hand the body to the mail tool; the plain text goes instead.
 - Collecting **claims** each email for a few minutes so two collectors cannot both send it. `POST { sent: [keys] }` records it for good. If the collector never reports back, the claim lapses and the email is offered again: nothing is lost, at worst something goes twice.
-- `GET ...&dry=1` shows what is waiting and changes nothing. Add `&now=2026-11-30T01:30:00Z` to see what would be waiting at another moment (for example a Sunday evening).
+- `GET ...&dry=1` shows what is waiting and changes nothing. Add `&now=2026-11-30T01:30:00Z` to see what would be waiting at another moment (for example a Sunday evening). Add `&sandbox=1` to a dry run and it reads the sandbox board instead of the real one: that is how to see the emails a tagged or "all three" post would cause without making a real post. `sandbox=1` is ignored on a real collection.
 
-**The scheduled task** is `beam-hub-email`, on Mike's Mac, not in this repo: `~/.claude/scheduled-tasks/beam-hub-email/SKILL.md` (the `mcp__scheduled-tasks__*` tools list, edit and run it). It runs every hour at nine minutes past (Mike chose hourly), in Auto mode. Its first run, on 2026-11-26, delivered a test alert in about 40 seconds. Its prompt holds the three email addresses, which is why they never need to be in this public repo or in Vercel. It only runs while the Claude app is open; anything that became ready while it was closed is delivered at the next run, which is exactly what the claim-and-catch-up design is for. If Mike reports missing or duplicate email, check the task's run history first, then `/api/outbox?pw=scooter&dry=1`.
+**The scheduled task** is `beam-hub-email`, on Mike's Mac, not in this repo: `~/.claude/scheduled-tasks/beam-hub-email/SKILL.md` (the `mcp__scheduled-tasks__*` tools list, edit and run it). It runs every hour at nine minutes past (Mike chose hourly), in Auto mode. Its first run, on 2026-11-26, delivered a test alert in about 40 seconds. Its prompt holds the three email addresses and which role (`mike`, `nate`, `pat`, `everyone`) means which, which is why they never need to be in this public repo or in Vercel. A role the prompt does not know is skipped and stays waiting, so adding a role here means adding it to that prompt too. It only runs while the Claude app is open; anything that became ready while it was closed is delivered at the next run, which is exactly what the claim-and-catch-up design is for. If Mike reports missing or duplicate email, check the task's run history first, then `/api/outbox?pw=scooter&dry=1`.
 
 How "news" is tracked: suggestions carry private marks (`mailed`, `mailClaim`) in `beam-feedback`; everything else uses one small value, `beam-alert-state`, holding per kind the time of the newest item Mike has been told about. The first time a kind is looked at it starts from a minute before, so nothing that was already in the hub is ever sent as a backlog.
 
@@ -113,6 +114,18 @@ How "news" is tracked: suggestions carry private marks (`mailed`, `mailClaim`) i
 Also useful: `/api/digest?preview=1&pw=scooter` renders the weekly summary as it would look right now (the designed HTML version), `&format=text` shows the plain-text version that is actually delivered, and `&daily=1` shows the daily email for the last 24 hours instead.
 
 **Email HTML rule, learned from the first real send:** Gmail stripped every `background:` style and kept every `bgcolor` attribute. So colour goes on table cells as `bgcolor` plus `background-color`, never the `background` shorthand, and a button's fill sits on a cell around the link (`mailButton()` in `logic.js`), not on the link. A test pins this. After changing an email template, send one test through the task and read it back with the Gmail connector's `get_thread` to see what actually arrived.
+
+## The Message Board (`board.html`, `api/board.js`, the board rules in `logic.js`)
+
+Built 2026-12-01 from Nate's asks: topics you can open and reply in, tagging someone so they are notified, and a way to email everyone about something urgent. He also asked to reply by email and have it land on the board; Mike said no to that, because the hub has no mailbox of its own and it would mean something reading his personal inbox every hour. Every email about a post links straight to its topic instead. Do not build reply-by-email unless Mike raises it.
+
+- **Topics are one level deep.** A post with no `re` opens a topic. A reply carries `re`, the id of the post that opened the topic. Answering a reply files the answer in the same topic (`addPost` resolves it), so there is never a reply to a reply. Posts are only ever added, never edited, moved or deleted.
+- **Ids.** New posts get an id from the server (`p…`). The three posts from before topics existed have none in the store; `postsOf()` works one out from the time each was posted, the same every time, so they can be replied to without the stored posts ever being rewritten. Everything outside `addPost` reads the board through `postsOf()`, never `board.messages` directly.
+- **Who a post is for.** `FOUNDERS` in `logic.js` is the three of them: a key (`nate`, `pat`, `mike`), a display name, and the first names each might type. `founderOf(by)` recognises a person by the first word of the name they typed. A post's `tags` come from the Tag buttons on the page plus any `@Name` written in the text (`@all` and `@everyone` mean all three); you cannot tag yourself. `urgent: true` is the "Email all three of us" tick.
+- **Who is emailed, and how often.** Mike is alerted about every post that is not his own, as before; when it tags him or was sent to all three, that same email says so, so he never gets two for one post. Nate and Pat are emailed straight away only about a post that tags them or was sent to all three ("nudges", kinds `for-nate` and `for-pat`, role `nate` / `pat` in the outbox). A plain reply notifies nobody but Mike; it reaches the others in the daily email. That is deliberate: who gets an email is always something the person posting chose and can see. If Mike wants replies to notify the topic's author, that is a change to `nudgeItems()`.
+- **Nudges are outbox-only.** Unlike Mike's alerts they have no "send it this very request" path in `_lib/alerts.js`; the scheduled task collects them. Their first look counts everything (`fromStart`), because no post could tag anyone before they existed, and a first tag must not be missed.
+- **The page** keeps what is being typed in each box (`drafts`) apart from what the server sent (`posts`), so the 45-second refresh never wipes a half-written reply. A link ending in `#<post id>` opens that topic; that is what the email buttons use.
+- **Trying a page before it is live:** `python3 tools/local-preview.py 8765` serves the working copy and passes `/api/` calls to the live site, so `http://localhost:8765/board.html?sandbox=1` runs a changed page against the real sandbox. When a change touches both the page and the endpoint, deploy the endpoint first.
 
 ## Tests (run before every deploy)
 
@@ -129,7 +142,7 @@ Each prints `ALL n CHECKS PASSED` or names what failed. `tools/` is excluded fro
 
 ### Testing the board and the meeting log on the live site
 
-Board posts cannot be deleted and meetings are the company's record, so never test with the real ones. Both endpoints and both pages have a sandbox: add `?sandbox=1` (`/api/board?sandbox=1`, `/api/meetings?sandbox=1`, `board.html?sandbox=1`, `progress.html?sandbox=1`, `meetings.html?sandbox=1`). Everything then reads and writes separate keys, the page shows a red "Sandbox" bar, and `POST { action: 'reset' }` empties the sandbox when you are done (it is refused outside the sandbox). The sandbox runs the same code against the same store, so it proves the real thing.
+Board posts cannot be deleted and meetings are the company's record, so never test with the real ones. Both endpoints and both pages have a sandbox: add `?sandbox=1` (`/api/board?sandbox=1`, `/api/meetings?sandbox=1`, `board.html?sandbox=1`, `progress.html?sandbox=1`, `meetings.html?sandbox=1`). Everything then reads and writes separate keys, no email comes of anything done there, the page shows a red "Sandbox" bar, and `POST { action: 'reset' }` empties the sandbox when you are done (it is refused outside the sandbox). The sandbox runs the same code against the same store, so it proves the real thing.
 
 ### Testing the queue on the live site
 

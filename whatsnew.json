@@ -1,6 +1,30 @@
 {
   "entries": [
     {
+      "id": "board-topics",
+      "at": "2026-12-02T03:05:00Z",
+      "title": "Topics and replies on the Message Board",
+      "what": "Every post on the board now opens a topic. Open one to read the replies and add yours, so one conversation does not bury the others. Emails about a post link straight to its topic, so replying is one click.",
+      "suggestedBy": "Nate",
+      "resolves": ["fmx4xohp7u78vet"]
+    },
+    {
+      "id": "board-tags",
+      "at": "2026-12-02T03:04:00Z",
+      "title": "Tag one of us",
+      "what": "Tag Nate, Pat or Mike on a post, or write @Nate in it, and that person gets an email about it, usually within the hour.",
+      "suggestedBy": "Nate",
+      "resolves": []
+    },
+    {
+      "id": "board-all-three",
+      "at": "2026-12-02T03:03:00Z",
+      "title": "Email all three of us",
+      "what": "Tick “Email all three of us” on a post when something is urgent or you want everyone’s input. It goes to the other two inboxes, usually within the hour, without waiting for the daily email.",
+      "suggestedBy": "Nate",
+      "resolves": []
+    },
+    {
       "id": "daily-email",
       "at": "2026-12-02T02:41:00Z",
       "title": "A daily email when something changed",
