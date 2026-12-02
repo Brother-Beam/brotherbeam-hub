@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "id": "plain-wording",
+      "at": "2026-12-02T03:51:00Z",
+      "title": "Plainer wording on every page",
+      "what": "Nate reviewed the hub against the writing standard he drafted, and his wording changes are in: plainer words, and each point made once. Our Vision now opens with “We help good businesses through their next big change.” On Meeting Minutes the button is now “Add to the timeline”. The bios, the Scotty section and what Our Vision covers are unchanged; those are for the three of us to decide.",
+      "suggestedBy": "Nate",
+      "resolves": []
+    },
+    {
       "id": "board-forum-titles",
       "at": "2026-12-02T03:38:00Z",
       "title": "The Message Board reads like a forum",

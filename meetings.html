@@ -103,19 +103,18 @@
     </div>
 
     <div class="wrap">
-      <p class="kick">Looking back</p>
       <h1>Meetings</h1>
-      <p class="sub">Paste your AI meeting notes and they are parsed the same way every time: a short summary, the decisions made, and the action items with who owns each. A retrospective timeline of how far we have come.</p>
+      <p class="sub">Paste your AI meeting notes and they are filed the same way every time: a short summary, the decisions, and the action items with an owner. Below, a timeline of every meeting so far.</p>
 
       <div class="panel">
         <p class="lab">Add from AI notes</p>
-        <p class="hint">Paste the transcript or summary from your AI notetaker. Claude pulls out the decisions and action items and files it below.</p>
+        <p class="hint">Paste the transcript or summary from your AI notetaker. Claude pulls out the summary, decisions and action items and files the meeting below.</p>
         <div class="row">
           <input type="date" id="ai-date" />
           <input class="name" id="name" placeholder="your name" />
         </div>
         <textarea class="notes-ta" id="notes" placeholder="Paste the AI meeting notes here."></textarea>
-        <button class="go" id="parse-btn" type="button">Parse &amp; add to the timeline</button>
+        <button class="go" id="parse-btn" type="button">Add to the timeline</button>
         <p class="pstat" id="pstat"></p>
 
         <details class="manual">
@@ -254,14 +253,14 @@
             if (parsed && parsed.notes === notes) {
               reading = Promise.resolve(parsed.result);     // already read; only the save failed last time
             } else {
-              say(pstat, 'Parsing the notes with Claude\u2026');
+              say(pstat, 'Claude is reading the notes\u2026');
               reading = fetch('/api/parse-notes', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ notes: notes }) })
                 .then(function (r) {
                   return r.json().catch(function () { return {}; }).then(function (j) {
                     if (!r.ok) throw new Error((j && j.error) || ('error ' + r.status));
                     return j;
                   });
-                }, function () { throw new Error('Could not reach the parser. Check your connection and try again.'); })
+                }, function () { throw new Error('Could not reach Claude to read the notes. Check your connection and try again.'); })
                 .then(function (j) { parsed = { notes: notes, result: j }; return j; });
             }
             reading.then(function (j) {

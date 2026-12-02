@@ -98,46 +98,46 @@
     <div class="wrap">
       <p class="kick">For Nate, and anyone curious</p>
       <h1>How I built this</h1>
-      <p class="sub">No engineers, no agency, no five different apps stitched together. I built this whole hub by talking to Claude in plain English. For the three of us it is simply where we keep our documents and our meeting record &mdash; you never have to touch the code. Here is what is running under it, and why building it this way is a preview of what we sell.</p>
+      <p class="sub">I built this hub by talking to Claude in plain English, with no engineers and no agency. For the three of us it is where we keep our documents and our meeting record; nobody has to touch the code. Below is what runs under it.</p>
 
       <div class="sec">
         <div class="sec-h"><p class="label">The short version</p><span class="line"></span></div>
         <div class="prose">
-          <p>This hub is seven web pages. I did not write the code for them by hand. I opened a tool called <b>Claude Code</b>, described what I wanted &mdash; &ldquo;a page where we paste meeting notes and it files the decisions and action items&rdquo; &mdash; and it wrote the code and put it live on the internet. When we want a change, I ask for it, and it changes.</p>
-          <p>That is the same kind of AI we are going to put to work inside businesses, the thing we are calling <b>Scotty</b>. So this hub is not just where we work. It is a small, working proof of what we do.</p>
+          <p>This hub is seven web pages. I did not write the code by hand. I opened <b>Claude Code</b>, described what I wanted (&ldquo;a page where we paste meeting notes and it files the decisions and action items&rdquo;), and it wrote the code and put it live. When we want a change, I ask for it.</p>
+          <p>That is the same kind of AI we are going to put to work inside businesses, the thing we are calling <b>Scotty</b>.</p>
         </div>
       </div>
 
       <div class="sec">
         <div class="sec-h"><p class="label">What Claude Code is</p><span class="line"></span></div>
         <div class="prose">
-          <p>Claude Code is Claude &mdash; the AI you already know from chat &mdash; but with its hands on the actual files and tools instead of just talking back. It can read and write the code, run the commands, and publish the site. You brief it the way you would brief a developer, in plain words, and it does the work in minutes.</p>
-          <p>I am the one who built it and looks after the plumbing, so none of you have to. Day to day there is nothing to maintain and nothing to code: you open the site and use it, the way you would a shared drive. If we ever want it to do something new, I just ask for the change.</p>
+          <p>Claude Code is the same Claude you use in chat, with access to the files and tools. It can read and write the code, run the commands, and publish the site. You brief it the way you would brief a developer, in plain words, and it does the work in minutes.</p>
+          <p>I look after it. Day to day there is nothing to maintain: you open the site and use it like a shared drive. If we want it to do something new, I ask for the change.</p>
         </div>
       </div>
 
       <div class="sec">
         <div class="sec-h"><p class="label">The pieces</p><span class="line"></span></div>
-        <p class="sub" style="margin-top:0;margin-bottom:4px">A few free or nearly free services do the heavy lifting. Here is who does what.</p>
+        <p class="sub" style="margin-top:0;margin-bottom:4px">A few free or nearly free services run it.</p>
 
         <div class="page" style="--c:var(--accent)">
           <div class="h"><span class="nm">The pages</span><span class="tag">Vercel</span></div>
-          <p>The tabs you click are plain web pages, hosted on a service called Vercel. It takes our code and serves it at our web address. Nothing to install, nothing to log into &mdash; open the link and it is there.</p>
+          <p>The pages are plain web pages hosted on Vercel, which serves our code at our web address. Open the link and it is there.</p>
         </div>
 
         <div class="page" style="--c:var(--good)">
           <div class="h"><span class="nm">The shared memory</span><span class="tag">Railway</span></div>
-          <p>The roadmap statuses, the message board, the meeting log, and the list of changes we have asked for look the same to all three of us because they are saved in a small database running on a service called Railway. One of us changes something, the others see it. That is what makes it a shared workspace and not three separate copies.</p>
+          <p>The roadmap statuses, the message board, the meeting log and the suggestions queue are saved in a small database on Railway, so one of us changes something and the others see it.</p>
         </div>
 
         <div class="page" style="--c:var(--ochre)">
-          <div class="h"><span class="nm">The file Library</span><span class="tag">Vercel storage</span></div>
-          <p>Decks, resumes, the business case &mdash; anything we drop on the Our Library page is kept in Vercel&rsquo;s file storage. It gives us one shared drive built right into the hub, instead of emailing files around.</p>
+          <div class="h"><span class="nm">The Library</span><span class="tag">Vercel storage</span></div>
+          <p>Anything we drop on Our Library is kept in Vercel&rsquo;s file storage, so we have one shared drive inside the hub.</p>
         </div>
 
         <div class="page" style="--c:var(--accent)">
           <div class="h"><span class="nm">Scotty, the notes parser</span><span class="tag">Claude API</span></div>
-          <p>When you paste meeting notes, the page hands them to Claude through its API &mdash; a direct line to the AI &mdash; and Claude hands back the decisions and the action items in a clean, consistent shape every time. That is a tiny version of exactly what Scotty does inside a business: take the messy input, do the thinking, return something useful. The same line to Claude writes the short title on each new Message Board topic.</p>
+          <p>When you paste meeting notes, the page sends them to Claude through its API and gets back the summary, decisions and action items in the same shape every time. That is a tiny version of exactly what Scotty does inside a business: take the messy input, do the thinking, return something useful. The same API writes the short title on each new Message Board topic.</p>
         </div>
 
         <div class="page" style="--c:var(--good)">
@@ -148,19 +148,19 @@
 
       <div class="sec">
         <div class="sec-h"><p class="label">How a change happens</p><span class="line"></span></div>
-        <div class="step"><div class="n">1</div><div><div class="t">One of us asks for a change</div><div class="d">Any of us can send one from the <b>Suggest a change</b> box at the bottom of any page. It lands in a queue on Our RoadMap. I pick it up and brief Claude Code in plain words: &ldquo;add a tab,&rdquo; &ldquo;change the wording,&rdquo; &ldquo;tighten that page.&rdquo; No tickets, no spec.</div></div></div>
-        <div class="step"><div class="n">2</div><div><div class="t">Claude Code does the work</div><div class="d">It edits the pages and the behind-the-scenes functions, and checks that they work.</div></div></div>
-        <div class="step"><div class="n">3</div><div><div class="t">It saves the new version</div><div class="d">Every change is recorded on <b>GitHub</b>, which keeps a full history &mdash; so nothing is ever lost and we can always go back.</div></div></div>
-        <div class="step"><div class="n">4</div><div><div class="t">The site rebuilds itself</div><div class="d">Vercel picks up the change and the new version is live at our address about a minute later. No &ldquo;deploy day.&rdquo;</div></div></div>
-        <div class="step"><div class="n">5</div><div><div class="t">The request clears itself</div><div class="d">Once the new version is live, the suggestion that asked for it leaves the queue on its own, and the change is listed under <b>What&rsquo;s new</b> on the Guide. Nobody keeps a to-do list tidy by hand.</div></div></div>
-        <div class="step"><div class="n">6</div><div><div class="t">If it is wrong, we say so</div><div class="d">We look at it, and if something is off we just ask again. It is a conversation, not a project.</div></div></div>
+        <div class="step"><div class="n">1</div><div><div class="t">One of us asks for a change</div><div class="d">Any of us can send one from the <b>Suggest a change</b> box at the bottom of any page. It lands in a queue on Our RoadMap, and I brief Claude Code in plain words: &ldquo;add a tab,&rdquo; &ldquo;change the wording.&rdquo;</div></div></div>
+        <div class="step"><div class="n">2</div><div><div class="t">Claude Code does the work</div><div class="d">It edits the pages and the functions behind them, and checks that they work.</div></div></div>
+        <div class="step"><div class="n">3</div><div><div class="t">It saves the new version</div><div class="d">Every change is recorded on <b>GitHub</b>, which keeps a full history.</div></div></div>
+        <div class="step"><div class="n">4</div><div><div class="t">The site rebuilds itself</div><div class="d">Vercel picks up the change and the new version is live at our address about a minute later.</div></div></div>
+        <div class="step"><div class="n">5</div><div><div class="t">The request clears itself</div><div class="d">Once the new version is live, the suggestion leaves the queue and the change is listed under <b>What&rsquo;s new</b> on the Guide.</div></div></div>
+        <div class="step"><div class="n">6</div><div><div class="t">If it is wrong, we say so</div><div class="d">We look at it, and if something is off we ask again.</div></div></div>
       </div>
 
       <div class="sec">
         <div class="sec-h"><p class="label">What that means for us</p><span class="line"></span></div>
         <div class="prose">
-          <p>We could have hired an agency or bought five separate tools. Instead we built exactly what we need, we own all of it, and it costs almost nothing to run. For the two of you there is nothing to run and nothing to maintain &mdash; it is just there, like a drive that also files our meetings. The only things kept private are the keys that let the AI and the storage work, and those live safely in the hosting accounts, never in the pages themselves.</p>
-          <p>But the bigger reason is this: what I did to build this hub is a small version of what we are selling. We help good businesses bring this kind of AI in beside what already works, and stay until it carries the load. This hub is us doing it to ourselves first. <b>Beam me up, Scotty.</b></p>
+          <p>We built exactly what we need, we own it, and it costs almost nothing to run. The only private parts are the keys that let the AI and the storage work; those live in the hosting accounts, not in the pages.</p>
+          <p>What I did to build this hub is a small version of what we are selling: bringing AI in beside what already works, and staying until it carries the load. We did it to ourselves first. <b>Beam me up, Scotty.</b></p>
         </div>
       </div>
 

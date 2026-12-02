@@ -1,6 +1,6 @@
 # Beam hub
 
-Internal work hub for **Beam**, a consultation and advisory agency that helps good businesses navigate transformation (succession, technology, scaling). Founders: **Nate**, **Pat**, **Mike**. When a client is ready for it, Beam deploys an AI agent called **Scotty** into the business. Read `index.html` (the Vision) first; it is the company in one page.
+Internal work hub for **Beam**, an advisory firm that helps good businesses through their next big change (succession, technology, scaling). Founders: **Nate**, **Pat**, **Mike**. When a client is ready for it, Beam deploys an AI agent called **Scotty** into the business. Read `index.html` (the Vision) first; it is the company in one page.
 
 The repo/project is still named `brotherbeam-hub` for historical reasons; the company is **Beam**. This repo is **public**.
 
@@ -42,6 +42,18 @@ Each page is one self-contained file: inline `<style>` with the brand tokens, th
 Nav is three color-coded groups separated by `.divi` dividers, with neon hover/active glow (cyan `#2DE2E6`, hot pink `#FF2E88`, purple `#B14EFF`). It is duplicated in each page's markup + `<style>`; change all seven together.
 
 Brand: font **Jost**. Tokens per page — paper `#F3F5F7`, ink `#141B22`, muted `#5A6775`, accent `#1F5EFF`, good `#0FA37F`, ochre `#B7791F`. Keep `noindex` on every page. Voice: plain complete sentences, first person plural.
+
+### Writing (Nate's standard)
+
+Nate drafted a writing standard for Beam (draft v4) and reviewed every page against it. Mike approved applying the wording rewrites on 2026-12-01 and they are in. Write new copy the same way, on the pages and in `whatsnew.json`:
+
+- Plain words an owner would use. Not "navigate", "transformation", "heavy lifting", "parse" (the meetings page **files** notes).
+- Say a thing once. "Nothing to install" and "the queue clears itself" live on the Guide; "this hub is a small version of what we sell" lives at the end of `build.html`. Do not repeat them elsewhere.
+- No contrast built for effect ("not X, but Y", "no tickets, no spec"), no list of three chosen for rhythm, no slogan or short dramatic sentence, no sentence that announces what follows ("Here is what…"), no reassurance ("safely", "never"), no claim about other advisors.
+- No em dashes in page copy: use a colon, a semicolon, brackets or two sentences.
+- A button named in the Guide is named exactly as it reads on the page. The meetings button is **Add to the timeline**.
+
+Left as they were, because they are decisions for the three founders and not wording. Do not change them unless Mike says so: the three bios on `index.html`, the Scotty section and every place Scotty is named, what the Vision page covers, the emoji in the nav, the Guide's line about sending the Vision page to someone, and the headings "Progress" and "Meetings" (the nav says Our RoadMap and Meeting Minutes).
 
 ### Shared across pages
 
