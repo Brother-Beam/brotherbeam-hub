@@ -183,7 +183,7 @@ const busy = {
 };
 {
   const c = L.compose(busy, NOW);
-  eq(c.counts, { meetings: 2, files: 2, posts: 2, roadmapUpdates: 1, features: 1, openSuggestions: 2, built: 1, declined: 1, quiet: false }, 'counts are right, and only this week\'s items are counted');
+  eq(c.counts, { meetings: 2, files: 2, posts: 2, roadmapUpdates: 1, features: 1, suggested: 0, openSuggestions: 2, built: 1, declined: 1, quiet: false }, 'counts are right, and only this week\'s items are counted');
   eq(c.subject, 'Beam · our week in the hub (Nov 23 – Nov 29)', 'subject names the week in Mountain dates');
   const h = c.html;
   ok(!/undefined|NaN|\[object Object\]|null/.test(h), 'no "undefined", "NaN", "null" or "[object Object]" anywhere in the email');
@@ -239,7 +239,7 @@ group('The email: edge cases');
     many.files.push({ pathname: 'f' + i + '.pdf', uploadedAt: ago(1) });
   }
   c = L.compose(many, NOW);
-  ok(c.html.indexOf('+ 25 more on Meeting Minutes') > 0 && c.html.indexOf('+ 22 more on Our RoadMap') > 0 && c.html.indexOf('+ 18 more on Our Library') > 0, 'a very busy week is capped, and says how many more there are');
+  ok(c.html.indexOf('+ 25 more on Meeting Minutes') > 0 && c.html.indexOf('+ 22 more on the Message Board') > 0 && c.html.indexOf('+ 18 more on Our Library') > 0, 'a very busy week is capped, and says how many more there are');
   ok(c.html.indexOf('+ 15 more') > 0 && c.html.indexOf('+ 12 more') > 0, 'long decision and action lists are capped too');
   ok(c.html.length < 100000, 'even a huge week stays under Gmail\'s clipping size (' + c.html.length + ' bytes)');
 }
@@ -404,7 +404,7 @@ group('Activity alerts: the emails');
   let a = L.composeActivity('posts', [{ t: t0, by: 'Nate', text: 'Deck is ready.\nPlease <b>review</b> & comment' }]); all.push(a);
   eq(a.subject, 'Nate posted on the board: Deck is ready. Please <b>review</b> & comment', 'a board post: the subject says who and what');
   ok(a.html.indexOf('Deck is ready.<br>Please &lt;b&gt;review&lt;/b&gt; &amp; comment') > 0 && a.html.indexOf('<b>review</b>') < 0, 'the post is shown in full, line breaks kept, and escaped');
-  ok(a.html.indexOf('Nov 29, 6:05 PM MT') > 0 && a.html.indexOf(L.SITE + '/progress.html') > 0 && a.html.indexOf('Open the board') > 0, 'with the time in Mountain and a button to the board');
+  ok(a.html.indexOf('Nov 29, 6:05 PM MT') > 0 && a.html.indexOf(L.SITE + '/board.html') > 0 && a.html.indexOf('Open the board') > 0, 'with the time in Mountain and a button to the Message Board');
 
   a = L.composeActivity('statuses', [{ t: t0, by: 'Pat', id: 'outline', status: 'done' }], { titles: { outline: 'Outline a deliverable' } }); all.push(a);
   eq(a.subject, 'Pat moved "Outline a deliverable" to Done', 'a roadmap change: the subject says who moved what to which status');
@@ -475,6 +475,86 @@ group('The outbox: when the weekly summary is waiting to be collected');
     st.lastSent = r.date; weeks++;
   }
   ok(weeks >= 155 && weeks <= 157 && bad.length === 0, 'three years of checking every six hours: one summary a week (' + weeks + '), each cut off at Sunday 6:00 PM Mountain', bad.slice(0, 3));
+}
+
+group('The daily email: when one is waiting');
+{
+  const at = (y, mo, d, h, mi) => new Date(Date.UTC(y, mo - 1, d, h, mi || 0));
+  // Winter: Mountain is UTC-7. Dec 1 2026 is a Tuesday.
+  let d = L.dailyDue(at(2026, 12, 2, 1, 5), {});                // Tue 6:05 PM
+  eq([d.due, d.date, new Date(d.asOf).toISOString()], [true, '2026-12-01', '2026-12-02T01:00:00.000Z'], 'Tuesday 6:05 PM Mountain: Tuesday\'s is waiting, cut off at 6 PM sharp');
+  ok(!L.dailyDue(at(2026, 12, 2, 0, 30), {}).due, 'Tuesday 5:30 PM: not yet');
+  d = L.dailyDue(at(2026, 12, 2, 15, 0), {});                   // Wed 8:00 AM
+  eq([d.due, d.date, new Date(d.asOf).toISOString()], [true, '2026-12-01', '2026-12-02T01:00:00.000Z'], 'Wednesday 8 AM (the Mac was shut overnight): Tuesday\'s is still waiting, same cut-off');
+  ok(!L.dailyDue(at(2026, 12, 2, 19, 30), {}).due, 'Wednesday 12:30 PM: too late for Tuesday\'s, too early for Wednesday\'s');
+  ok(!L.dailyDue(at(2026, 12, 2, 1, 5), { lastDaily: '2026-12-01' }).due, 'already done for that day: not offered again');
+  ok(L.dailyDue(at(2026, 12, 3, 1, 5), { lastDaily: '2026-12-01' }).due, 'the next evening: the next day\'s is waiting');
+  const claim = { dailyClaim: { date: '2026-12-01', at: at(2026, 12, 2, 1, 0).toISOString() } };
+  ok(!L.dailyDue(at(2026, 12, 2, 1, 5), claim).due && L.dailyDue(at(2026, 12, 2, 1, 30), claim).due, 'collected five minutes ago: not handed out twice; never reported sent after half an hour: offered again');
+  // Sunday is the weekly summary's day. Nov 29 2026 is a Sunday.
+  ok(!L.dailyDue(at(2026, 11, 30, 1, 5), {}).due && L.weeklyDue(at(2026, 11, 30, 1, 5), {}).due, 'Sunday 6:05 PM: no daily email, the weekly summary instead');
+  ok(!L.dailyDue(at(2026, 11, 30, 15, 0), {}).due, 'Monday 8 AM: there is no "Sunday\'s daily" to catch up on');
+  d = L.dailyDue(at(2026, 11, 29, 15, 0), {});                  // Sun 8:00 AM
+  eq([d.due, d.date], [true, '2026-11-28'], 'Sunday 8 AM: Saturday\'s is still waiting');
+  d = L.dailyDue(at(2026, 12, 1, 1, 5), {});                    // Mon 6:05 PM
+  eq([d.due, d.date, new Date(d.asOf - L.DAY_MS).toISOString()], [true, '2026-11-30', '2026-11-30T01:00:00.000Z'], 'Monday\'s covers from Sunday 6 PM, exactly where the weekly summary stopped, so nothing falls in a gap');
+  // Summer: Mountain is UTC-6. Jul 14 2026 is a Tuesday.
+  d = L.dailyDue(at(2026, 7, 15, 0, 5), {});
+  eq([d.due, d.date, new Date(d.asOf).toISOString()], [true, '2026-07-14', '2026-07-15T00:00:00.000Z'], 'in summer the 6 PM cut-off falls an hour earlier in UTC, and that is handled');
+
+  // Three years of hourly checks: at most one per day, never for a Sunday, each cut off at 6 PM.
+  let count = 0;
+  const bad = [], st = {};
+  for (let t = Date.UTC(2026, 0, 4, 12); t < Date.UTC(2029, 0, 1); t += 3600000) {
+    const r = L.dailyDue(new Date(t), st);
+    if (!r.due) continue;
+    const cut = L.localParts(new Date(r.asOf));
+    if (cut.weekday === 'Sun' || cut.hour !== 18 || cut.minute !== 0 || cut.date !== r.date) bad.push('cut-off ' + new Date(r.asOf).toISOString());
+    if (st.lastDaily && st.lastDaily >= r.date) bad.push('twice ' + r.date);
+    st.lastDaily = r.date; count++;
+  }
+  ok(count >= 936 && count <= 940 && bad.length === 0, 'three years of hourly checks: one a day, six days a week (' + count + '), never a Sunday, each cut off at 6:00 PM Mountain', bad.slice(0, 3));
+  eq([L.parseOutboxKey('d|2026-11-28', NOW), L.parseOutboxKey('d|2027-06-01', NOW), L.parseOutboxKey('d|x', NOW)], [{ type: 'd', date: '2026-11-28' }, null, null], 'a daily email is reported sent by its day; a future or nonsense day is refused');
+}
+
+group('The daily email: what it says');
+{
+  const TUE = Date.UTC(2026, 11, 2, 1, 0);                     // Tuesday Dec 1 2026, 6:00 PM Mountain
+  const hrs = (h) => new Date(TUE - h * 3600000).toISOString();
+  const day = {
+    roadmap: busy.roadmap,
+    whatsnew: { entries: [{ id: 'n', at: hrs(2), title: 'A daily email', what: 'One a day when something changed.', suggestedBy: 'Nate' }, { id: 'old', at: hrs(30), title: 'YESTERDAY FEATURE', what: 'x' }] },
+    progress: { items: { outline: { status: 'progress', by: 'Pat', at: hrs(200) } }, messages: [{ by: 'Nate Treadwell', at: hrs(9), text: 'Uploaded the writing guide. Thoughts?' }, { by: 'Pat', at: hrs(40), text: 'YESTERDAY POST' }] },
+    meetings: { meetings: [{ id: 'm', at: hrs(50), date: '2026-11-29', title: 'YESTERDAY MEETING', disc: 'x' }] },
+    files: [{ pathname: 'Beam writing standard-AbCdEfGhIjKlMnOpQrStUvWx.docx', uploadedAt: hrs(9) }, { pathname: 'YESTERDAY-AbCdEfGhIjKlMnOpQrStUvWx.pdf', uploadedAt: hrs(48) }],
+    open: [{ id: 'fa00000001', by: 'Nate Treadwell', at: hrs(8), text: 'A daily email on days when something changed.', page: 'progress' }, { id: 'fb00000002', by: 'Pat', at: hrs(90), text: 'OLD SUGGESTION', page: 'guide' }, { id: 'fc00000003', by: 'Claude (testing)', at: hrs(1), text: 'TEST', page: 'guide' }],
+    closed: { closed: [] },
+  };
+  let c = L.compose(day, TUE, { daily: true });
+  eq(c.subject, 'Beam · what changed in the hub on Tue, Dec 1', 'the subject names the day');
+  eq(c.counts, { meetings: 0, files: 1, posts: 1, roadmapUpdates: 0, features: 1, suggested: 1, openSuggestions: 2, built: 0, declined: 0, quiet: false }, 'it counts only that day\'s activity');
+  const h = c.html;
+  ok(h.indexOf('What changed in the hub') > 0 && h.indexOf('Tuesday, Dec 1') > 0 && h.indexOf('The hub &middot; daily') > 0, 'it is headed as the daily email for that day');
+  ok(h.indexOf('On Tuesday: 1 file added to the Library, 1 post on the board, 1 new thing in the hub and 1 suggestion sent.') > 0, 'the opening line sums the day up');
+  ok(h.indexOf('Uploaded the writing guide. Thoughts?') > 0 && h.indexOf('Beam writing standard.docx') > 0 && h.indexOf('A daily email on days when something changed.') > 0, 'the day\'s post, file and suggestion are all in it');
+  ok(h.indexOf('from Our RoadMap') > 0, 'a suggestion says which page it was sent from');
+  ok(!/YESTERDAY|OLD SUGGESTION|TEST/.test(h + c.text), 'nothing from before that day, and no test data');
+  ok(h.indexOf('Where we stand') < 0, 'the roadmap is left out on a day no step moved');
+  ok(h.indexOf('2 suggestions open in the queue on Our RoadMap.') > 0, 'the open-suggestions count is still given');
+  ok(h.indexOf('around 6 PM Mountain on days when something changed') > 0 && h.indexOf('On Sundays the weekly summary comes instead.') > 0, 'the footer explains when it comes');
+  ok(!/undefined|NaN|\[object Object\]/.test(c.subject + h + c.text) && !/background\s*:/.test(h), 'no junk, and only colours Gmail keeps');
+  eq((h.match(/<table/g) || []).length, (h.match(/<\/table>/g) || []).length, 'every table that opens also closes');
+  eq((h.match(/<div/g) || []).length, (h.match(/<\/div>/g) || []).length, 'every div that opens also closes');
+  ok(h.length < 12000, 'an ordinary day is small enough to be delivered in its designed form (' + h.length + ' bytes)');
+  ok(/WHAT CHANGED IN THE HUB/.test(c.text) && /ON THE BOARD/.test(c.text) && /SUGGESTIONS/.test(c.text) && c.text.indexOf('WHERE WE STAND') < 0, 'the plain-text version matches');
+
+  c = L.compose(Object.assign({}, day, { progress: { items: { outline: { status: 'done', by: 'Pat', at: hrs(3) } }, messages: [] } }), TUE, { daily: true });
+  ok(c.html.indexOf('Where we stand') > 0 && c.html.indexOf('updated by Pat on Dec 1') > 0 && c.counts.roadmapUpdates === 1, 'on a day a roadmap step moves, the roadmap is shown');
+  c = L.compose({ roadmap: busy.roadmap, whatsnew: { entries: [] }, files: [], progress: day.progress.messages.length ? { items: {}, messages: [{ by: 'Pat', at: hrs(40), text: 'old' }] } : {} }, TUE, { daily: true });
+  ok(c.counts.quiet, 'a day when nothing changed is recognised, so that no email is sent for it');
+
+  c = L.compose(Object.assign({}, busy, { open: [{ id: 'fa00000001', by: 'Nate', at: ago(2), text: 'Sent this week.', page: 'index' }] }), NOW);
+  ok(c.html.indexOf('Sent this week.') > 0 && c.html.indexOf('from Our Vision') > 0 && c.counts.suggested === 1 && c.subject.indexOf('our week') > 0, 'the weekly summary now lists that week\'s suggestions too');
 }
 
 group('The outbox: reporting what was sent');

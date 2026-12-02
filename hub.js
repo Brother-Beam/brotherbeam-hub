@@ -6,12 +6,12 @@
  *                          on every other page it puts a dot next to Guide in the menu
  *                          when there is something this device has not seen yet.
  *
- * Change it here and all six pages get the change. Nothing in here is page-specific.
+ * Change it here and every page gets the change. Nothing in here is page-specific.
  */
 (function () {
   'use strict';
 
-  var NAME_KEY = 'bb-progress-name';    // the name the RoadMap board already remembers
+  var NAME_KEY = 'bb-progress-name';    // the name Our RoadMap and the Message Board already remember
   var SEEN_KEY = 'bb-whatsnew-seen';    // time (ms) of the newest What's-new entry this device has shown
   var FRESH_MS = 14 * 86400000;         // on a device's first visit, the last two weeks count as new
   var MAX_TEXT = 2000;                  // keep in step with MAX_TEXT in api/_lib/logic.js

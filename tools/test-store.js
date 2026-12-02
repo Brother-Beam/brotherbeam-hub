@@ -445,7 +445,9 @@ group('The outbox: email handed to Claude to deliver');
   const board = await loadHandler('board'), meetings = await loadHandler('meetings'), feedback = await loadHandler('feedback'), bloblist = await loadHandler('blob-list');
   const PW = { pw: 'scooter' };
   const put = (key, value) => { db[key] = { value: value, version: ((db[key] || {}).version || 0) + 1 }; };
-  const noWeekly = () => put('beam-digest-state', { lastSent: '2099-01-01' });   // keep the weekly summary out of the way until its own tests
+  const noWeekly = () => put('beam-digest-state', { lastSent: '2099-01-01', lastDaily: '2099-01-01' });   // keep the weekly and daily emails out of the way until their own tests
+  const weeklyIn = (res) => res.body.mail.filter((m) => m.key.indexOf('w|') === 0);
+  const dailyIn = (res) => res.body.mail.filter((m) => m.key.indexOf('d|') === 0);
   box.ready = false; box.fail = false; box.sent = [];                            // the hub cannot send: this is how the live site is set up
   process.env.BLOB_READ_WRITE_TOKEN = 't';
   files['whatsnew.json'] = '{"entries":[],"declined":[]}';
@@ -536,23 +538,23 @@ group('The outbox: email handed to Claude to deliver');
   await hit(outbox, 'POST', { sent: [r.body.mail[0].key] }, PW);
 
   // The weekly summary. These pin the clock to a Sunday evening, then a Tuesday.
-  put('beam-digest-state', {});
+  put('beam-digest-state', { lastDaily: '2099-01-01' });
   r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1', now: '2026-11-30T01:30:00Z' });
-  let weekly = r.body.mail.filter((m) => m.to === 'everyone');
-  eq([weekly.length, weekly[0] && weekly[0].key], [1, 'w|2026-11-29'], 'Sunday 6:30 PM Mountain (dry run): the weekly summary is waiting, addressed to everyone');
+  let weekly = weeklyIn(r);
+  eq([weekly.length, weekly[0] && weekly[0].key, weekly[0] && weekly[0].to], [1, 'w|2026-11-29', 'everyone'], 'Sunday 6:30 PM Mountain (dry run): the weekly summary is waiting, addressed to everyone');
   ok(/^Beam · /.test(weekly[0].subject) && weekly[0].text.indexOf('WHERE WE STAND') > 0 && weekly[0].text.indexOf('Outline a deliverable') > 0, 'with the roadmap in it');
-  eq(db['beam-digest-state'].value, {}, 'and the dry run claimed nothing');
+  eq(db['beam-digest-state'].value, { lastDaily: '2099-01-01' }, 'and the dry run claimed nothing');
   r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1', now: '2026-12-04T18:00:00Z' });
-  eq(r.body.mail.filter((m) => m.to === 'everyone').length, 0, 'on a Friday (dry run): no weekly summary');
+  eq(weeklyIn(r).length, 0, 'on a Friday (dry run): no weekly summary');
   r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1', now: 'banana' });
   eq(r.code, 400, 'a nonsense date is refused');
 
   const realNow = Date.now;
   Date.now = () => Date.UTC(2026, 10, 30, 1, 30);            // Sunday Nov 29, 6:30 PM Mountain
   r = await hit(outbox, 'GET', null, PW);
-  weekly = r.body.mail.filter((m) => m.to === 'everyone');
+  weekly = weeklyIn(r);
   const again = await hit(outbox, 'GET', null, PW);
-  eq([weekly.length, weekly[0] && weekly[0].key, again.body.mail.filter((m) => m.to === 'everyone').length], [1, 'w|2026-11-29', 0], 'Sunday evening for real: collected once, and not handed out again a moment later');
+  eq([weekly.length, weekly[0] && weekly[0].key, weeklyIn(again).length], [1, 'w|2026-11-29', 0], 'Sunday evening for real: collected once, and not handed out again a moment later');
   r = await hit(outbox, 'POST', { sent: ['w|2026-11-29'] }, PW);      // still Sunday evening
   Date.now = realNow;
   const ds = db['beam-digest-state'].value;
@@ -560,14 +562,49 @@ group('The outbox: email handed to Claude to deliver');
   Date.now = () => Date.UTC(2026, 11, 1, 16, 0);             // Tuesday morning
   r = await hit(outbox, 'GET', null, PW);
   Date.now = realNow;
-  eq(r.body.mail.filter((m) => m.to === 'everyone').length, 0, 'so on Tuesday it is not sent a second time');
+  eq(weeklyIn(r).length, 0, 'so on Tuesday it is not sent a second time');
 
-  put('beam-digest-state', {});
+  put('beam-digest-state', { lastDaily: '2099-01-01' });
   Date.now = () => Date.UTC(2026, 11, 1, 16, 0);             // Tuesday morning, and Sunday's never went (the Mac was off)
   r = await hit(outbox, 'GET', null, PW);
   Date.now = realNow;
-  weekly = r.body.mail.filter((m) => m.to === 'everyone');
+  weekly = weeklyIn(r);
   eq([weekly.length, weekly[0] && weekly[0].key], [1, 'w|2026-11-29'], 'if the Mac was off all Sunday, the summary is still waiting on Tuesday, for the same week');
+
+  // The daily email. The clock is pinned to a Tuesday years from now, so that only what
+  // these tests do "that day" counts as that day's activity.
+  const TUE_2PM = Date.UTC(2031, 2, 4, 21, 0), TUE_630PM = Date.UTC(2031, 2, 5, 1, 30), WED_8AM = Date.UTC(2031, 2, 5, 15, 0), WED_630PM = Date.UTC(2031, 2, 6, 1, 30);
+  put('beam-digest-state', { lastSent: '2099-01-01' });
+  Date.now = () => TUE_2PM;
+  await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'Posted on the pinned Tuesday' });
+  Date.now = () => TUE_630PM;
+  r = await hit(outbox, 'GET', null, PW);
+  let daily = dailyIn(r);
+  eq([daily.length, daily[0] && daily[0].key, daily[0] && daily[0].to, daily[0] && daily[0].subject], [1, 'd|2031-03-04', 'everyone', 'Beam \u00b7 what changed in the hub on Tue, Mar 4'], 'Tuesday 6:30 PM, and someone posted that day: the daily email is waiting, addressed to everyone');
+  ok(daily[0].text.indexOf('Posted on the pinned Tuesday') > 0 && !!daily[0].html && daily[0].html.length < 12000, 'with the day\'s post in it, small enough to go in its designed form');
+  eq(weeklyIn(r).length, 0, 'and it is not confused with the weekly summary');
+  r = await hit(outbox, 'GET', null, PW);
+  eq(dailyIn(r).length, 0, 'collected again a moment later: not handed out twice');
+  r = await hit(outbox, 'POST', { sent: ['d|2031-03-04'] }, PW);
+  eq([r.body.recorded, db['beam-digest-state'].value.lastDaily, 'dailyClaim' in db['beam-digest-state'].value], [1, '2031-03-04', false], 'Claude reports it sent: the day is recorded as done');
+  Date.now = () => WED_8AM;
+  r = await hit(outbox, 'GET', null, PW);
+  eq(dailyIn(r).length, 0, 'the next morning it is not sent again');
+  Date.now = () => WED_630PM;
+  r = await hit(outbox, 'GET', null, PW);
+  eq([dailyIn(r).length, db['beam-digest-state'].value.lastDaily], [0, '2031-03-05'], 'a day when nothing changed: no email goes out, and the day is noted as done');
+  r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1' });
+  eq(dailyIn(r).length, 0, 'so it is not worked out again on the next check');
+
+  put('beam-digest-state', { lastSent: '2099-01-01' });
+  Date.now = () => WED_8AM;
+  r = await hit(outbox, 'GET', null, PW);
+  daily = dailyIn(r);
+  eq([daily.length, daily[0] && daily[0].key], [1, 'd|2031-03-04'], 'if the Mac was shut on Tuesday evening, Tuesday\'s still goes out on Wednesday morning');
+  Date.now = () => Date.UTC(2031, 2, 5, 19, 30);                // Wednesday 12:30 PM
+  r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1', now: '2031-03-05T19:30:00Z' });
+  eq(dailyIn(r).length, 0, 'but by Wednesday afternoon it is too stale to send');
+  Date.now = realNow;
 
   brokenKey = 'beam-meetings';
   r = await hit(outbox, 'GET', null, PW);

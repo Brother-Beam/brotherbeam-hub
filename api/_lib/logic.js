@@ -124,7 +124,7 @@ export function closedRecords(removed, closed, nowIso) {
 // suggestion simply stays unmailed, and the next request that reads or adds to the queue
 // sends it. So alerts catch up by themselves and nothing depends on a timer.
 
-export const PAGE_NAMES = { guide: 'Guide', index: 'Our Vision', progress: 'Our RoadMap', documents: 'Our Library', meetings: 'Meeting Minutes', build: 'How I built this', hub: 'The hub' };
+export const PAGE_NAMES = { guide: 'Guide', index: 'Our Vision', progress: 'Our RoadMap', board: 'Message Board', documents: 'Our Library', meetings: 'Meeting Minutes', build: 'How I built this', hub: 'The hub' };
 export const ALERT_SETTLE_MS = 90 * 1000;      // a read only picks up suggestions older than this, so it never races the submit that is emailing one right now
 export const ALERT_CLAIM_MS = 5 * 60 * 1000;   // how long a claim holds; also the wait before retrying a send that failed
 export const ALERT_WINDOW_MS = 10 * 60 * 1000;
@@ -341,7 +341,7 @@ export function fmtSize(n) {
 }
 
 const ACTIVITY_MAIL = {
-  posts: { tag: 'board', path: '/progress.html', button: 'Open the board' },
+  posts: { tag: 'board', path: '/board.html', button: 'Open the board' },
   statuses: { tag: 'roadmap', path: '/progress.html', button: 'Open the roadmap' },
   meetings: { tag: 'meeting', path: '/meetings.html', button: 'Open Meeting Minutes' },
   files: { tag: 'library', path: '/documents.html', button: 'Open the Library' },
@@ -430,11 +430,33 @@ export function weeklyDue(now, state) {
   return { due: true, date: sunday, asOf: sendPointMs(sunday) };
 }
 
+// Is a daily email waiting to be collected? Nate asked for one on any day something
+// changed, so nobody falls behind between Sunday summaries. The one for day D covers the
+// 24 hours up to 6 PM Mountain on D. It is due from then until noon the next day, so a Mac
+// that was shut in the evening still sends it in the morning. There is none for a Sunday:
+// the weekly summary goes then. Whether anything actually changed is for the caller to
+// check; a day with nothing to say is recorded as done without sending anything.
+export const DAILY_UNTIL_HOUR = 12;
+export function dailyDue(now, state) {
+  const local = localParts(now, TZ);
+  let day;
+  if (local.hour >= SEND_HOURS[0]) day = local.date;
+  else if (local.hour < DAILY_UNTIL_HOUR) day = dayBefore(local.date, 1);
+  else return { due: false, reason: 'Between noon and 6 PM Mountain no daily email is waiting.' };
+  const p = day.split('-');
+  if (new Date(Date.UTC(+p[0], +p[1] - 1, +p[2], 12)).getUTCDay() === 0) return { due: false, date: day, reason: 'Sunday is covered by the weekly summary.' };
+  const s = state || {};
+  if (s.lastDaily && s.lastDaily >= day) return { due: false, date: day, reason: 'The daily email for ' + day + ' is already done.' };
+  if (s.dailyClaim && s.dailyClaim.date === day && now.getTime() - ms(s.dailyClaim.at) < CLAIM_MS) return { due: false, date: day, reason: 'Another run is sending it right now.' };
+  return { due: true, date: day, asOf: sendPointMs(day) };
+}
+
 // Each email in the outbox has a key saying what it covers, so that reporting it sent
 // records exactly that. Returns null for anything that is not a key the hub would issue.
 //   s|id,id        suggestion alerts for those suggestions
 //   a|kind|time    an activity alert covering that kind up to that time
 //   w|YYYY-MM-DD   the weekly summary for the week ending that Sunday
+//   d|YYYY-MM-DD   the daily email for that day
 export function parseOutboxKey(key, nowMs) {
   const parts = String(key == null ? '' : key).split('|');
   if (parts[0] === 's' && parts.length === 2) {
@@ -446,9 +468,9 @@ export function parseOutboxKey(key, nowMs) {
     if (ACTIVITY_KINDS.indexOf(parts[1]) < 0 || !t || t > nowMs + 60000) return null;   // never mark the future as told
     return { type: 'a', kind: parts[1], upTo: new Date(t).toISOString() };
   }
-  if (parts[0] === 'w' && parts.length === 2) {
+  if ((parts[0] === 'w' || parts[0] === 'd') && parts.length === 2) {
     if (!isDay(parts[1]) || ms(parts[1] + 'T00:00:00Z') > nowMs + DAY_MS) return null;
-    return { type: 'w', date: parts[1] };
+    return { type: parts[0], date: parts[1] };
   }
   return null;
 }
@@ -625,12 +647,14 @@ export function baseName(pathname) {
   return String(pathname || '').split('/').pop().replace(/-[a-zA-Z0-9]{20,}(?=\.[^.]+$)/, '');
 }
 
-// Reads a week of activity out of everything the hub holds. opts.includeTests counts test
-// suggestions too (only the preview uses that, to check the pipeline end to end).
+// Reads a stretch of activity out of everything the hub holds: a week by default, or
+// opts.days (the daily email uses 1). opts.includeTests counts test suggestions too (only
+// the preview uses that, to check the pipeline end to end).
 export function summarize(data, nowMs, opts) {
   const d = data || {};
   const real = (opts && opts.includeTests) ? function () { return true; } : function (x) { return !(x && x.test) && !isTestEntry(x); };
-  const from = nowMs - WINDOW_DAYS * DAY_MS;
+  const days = (opts && opts.days) || WINDOW_DAYS;
+  const from = nowMs - days * DAY_MS;
   const inWeek = function (t) { return t > from && t <= nowMs; };
 
   const progress = d.progress || {};
@@ -666,6 +690,7 @@ export function summarize(data, nowMs, opts) {
 
   const features = entriesOf(d.whatsnew).filter(function (e) { return inWeek(e.t); });
   const open = (Array.isArray(d.open) ? d.open : []).filter(real);
+  const suggested = open.filter(function (f) { return inWeek(ms(f.at)); }).sort(function (a, b) { return ms(a.at) - ms(b.at); });
   const closedLog = (d.closed && Array.isArray(d.closed.closed)) ? d.closed.closed : [];
   const closedWeek = closedLog.filter(function (c) { return inWeek(ms(c.closedAt)) && real(c); });
   const built = closedWeek.filter(function (c) { return c.outcome === 'built'; }).length;
@@ -674,8 +699,8 @@ export function summarize(data, nowMs, opts) {
 
   return {
     from: from, to: nowMs, steps: steps, meetings: meetings, posts: posts, files: files, filesKnown: filesKnown, totalFiles: allFiles.length,
-    features: features, open: open.length, built: built, declined: declined, moves: moves,
-    quiet: !(meetings.length || posts.length || files.length || features.length || moves || built || declined),
+    features: features, open: open.length, suggested: suggested, built: built, declined: declined, moves: moves, days: days,
+    quiet: !(meetings.length || posts.length || files.length || features.length || moves || built || declined || suggested.length),
   };
 }
 
@@ -690,10 +715,16 @@ function movedBy(x) {
   return (named ? 'updated by ' + x.by + ' on ' : 'updated ') + dayShort(x.at);
 }
 
+// The summary email. By default the weekly one (seven days up to nowMs). With opts.daily it
+// is the daily one: the same sections for the 24 hours up to nowMs, worded for a single day.
 export function compose(data, nowMs, opts) {
-  const s = summarize(data, nowMs, opts);
-  const range = dayShort(s.from + DAY_MS) + ' – ' + dayShort(s.to);
-  const subject = s.quiet ? 'Beam · a quiet week in the hub (' + range + ')' : 'Beam · our week in the hub (' + range + ')';
+  const daily = !!(opts && opts.daily);
+  const s = summarize(data, nowMs, daily ? Object.assign({}, opts, { days: 1 }) : opts);
+  const dayName = fmt(s.to, { weekday: 'long' });
+  const range = daily ? fmt(s.to, { weekday: 'long', month: 'short', day: 'numeric' }) : dayShort(s.from + DAY_MS) + ' – ' + dayShort(s.to);
+  const subject = daily
+    ? 'Beam · what changed in the hub on ' + fmt(s.to, { weekday: 'short', month: 'short', day: 'numeric' })
+    : (s.quiet ? 'Beam · a quiet week in the hub (' + range + ')' : 'Beam · our week in the hub (' + range + ')');
 
   const did = [];
   if (s.meetings.length) did.push(plural(s.meetings.length, 'meeting') + ' logged');
@@ -701,7 +732,13 @@ export function compose(data, nowMs, opts) {
   if (s.posts.length) did.push(plural(s.posts.length, 'post') + ' on the board');
   if (s.moves) did.push(plural(s.moves, 'roadmap update'));
   if (s.features.length) did.push(plural(s.features.length, 'new thing') + ' in the hub');
-  const intro = did.length ? 'This week: ' + joinAnd(did) + '.' : 'A quiet week in the hub. Here is where things stand.';
+  if (s.suggested.length) did.push(plural(s.suggested.length, 'suggestion') + ' sent');
+  const intro = daily
+    ? (did.length ? 'On ' + dayName + ': ' + joinAnd(did) + '.' : 'Nothing changed in the hub on ' + dayName + '.')
+    : (did.length ? 'This week: ' + joinAnd(did) + '.' : 'A quiet week in the hub. Here is where things stand.');
+  const cadence = daily
+    ? 'It goes out around 6 PM Mountain on days when something changed in the hub. On Sundays the weekly summary comes instead.'
+    : 'It goes out ' + SCHEDULE_TEXT.replace('Sundays', 'every Sunday') + '.';
 
   // ----- HTML -----
   const P = 'margin:0;font-family:' + FONT + ';';
@@ -731,8 +768,9 @@ export function compose(data, nowMs, opts) {
 
   let body = '';
 
-  // Where we stand: always shown, because it is the answer to "how are we doing".
-  if (s.steps.length) {
+  // Where we stand: always in the weekly one, because it is the answer to "how are we doing".
+  // In the daily one only when a step actually moved that day.
+  if (s.steps.length && (!daily || s.moves)) {
     body += section('Where we stand', s.steps.map(function (x) {
       const st = STATUS[x.status];
       const who = [x.owner, x.moved ? movedBy(x) : ''].filter(Boolean).join(' · ');
@@ -772,7 +810,7 @@ export function compose(data, nowMs, opts) {
     const shown = s.posts.slice(0, 8);
     body += section('On the board', shown.map(function (p) {
       return block('<div style="' + P + 'font-size:14px;line-height:1.55;color:' + C.ink + ';"><b style="font-weight:600;">' + esc(p.by || 'someone') + '</b> <span style="color:' + C.faint + ';">&middot; ' + esc(dayShort(p.t)) + '</span><br>' + esc(clip(p.text, 280)) + '</div>');
-    }).join('') + more(s.posts.length - shown.length, 'Our RoadMap'));
+    }).join('') + more(s.posts.length - shown.length, 'the Message Board'));
   }
 
   if (s.features.length) {
@@ -783,9 +821,15 @@ export function compose(data, nowMs, opts) {
 
   const sug = [];
   if (s.open) sug.push(plural(s.open, 'suggestion') + ' open in the queue on Our RoadMap');
-  if (s.built) sug.push(s.built + ' built this week');
+  if (s.built) sug.push(s.built + (daily ? ' built today' : ' built this week'));
   if (s.declined) sug.push(s.declined + ' passed on');
-  if (sug.length) body += section('Suggestions', para(esc(joinAnd(sug)) + '.', C.ink));
+  const sent = s.suggested.slice(-6);          // the newest few that came in during this stretch
+  const sentFrom = function (f) { return Object.prototype.hasOwnProperty.call(PAGE_NAMES, f.page) ? PAGE_NAMES[f.page] : 'The hub'; };
+  if (sug.length || sent.length) {
+    body += section('Suggestions', sent.map(function (f) {
+      return block('<div style="' + P + 'font-size:14px;line-height:1.55;color:' + C.ink + ';"><b style="font-weight:600;">' + esc(f.by || 'someone') + '</b> <span style="color:' + C.faint + ';">&middot; from ' + esc(sentFrom(f)) + '</span><br>' + esc(clip(f.text, 240)) + '</div>');
+    }).join('') + more(s.suggested.length - sent.length, 'Our RoadMap') + (sug.length ? para(esc(joinAnd(sug)) + '.', C.ink) : ''));
+  }
 
   const preheader = clip(intro, 140);
   const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light only"><title>' + esc(subject) + '</title></head>'
@@ -795,10 +839,10 @@ export function compose(data, nowMs, opts) {
     + '<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="' + C.surface + '" style="width:100%;max-width:600px;background-color:' + C.surface + ';border:1px solid ' + C.line + ';border-radius:12px;">'
     + '<tr><td bgcolor="' + C.ink + '" style="background-color:' + C.ink + ';padding:20px 28px;border-radius:11px 11px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
     + '<td style="' + P + 'font-size:15px;letter-spacing:.24em;color:#ffffff;">BEAM</td>'
-    + '<td align="right" style="' + P + 'font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9aa6b2;">The hub &middot; weekly</td>'
+    + '<td align="right" style="' + P + 'font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9aa6b2;">The hub &middot; ' + (daily ? 'daily' : 'weekly') + '</td>'
     + '</tr></table></td></tr>'
     + '<tr><td style="padding:28px 28px 0;">'
-    + '<div style="' + P + 'font-size:25px;line-height:1.25;font-weight:300;color:' + C.ink + ';">Our week in the hub</div>'
+    + '<div style="' + P + 'font-size:25px;line-height:1.25;font-weight:300;color:' + C.ink + ';">' + (daily ? 'What changed in the hub' : 'Our week in the hub') + '</div>'
     + '<div style="' + P + 'font-size:13px;color:' + C.faint + ';margin-top:6px;">' + esc(range) + '</div>'
     + '<div style="' + P + 'font-size:15px;line-height:1.55;color:' + C.ink + ';margin-top:14px;">' + esc(intro) + '</div>'
     + '</td></tr>'
@@ -810,13 +854,13 @@ export function compose(data, nowMs, opts) {
     + '</tr></table></td></tr>'
     + body
     + '<tr><td style="padding:28px 28px 0;">' + mailButton('Open the hub', SITE + '/guide.html') + '</td></tr>'
-    + '<tr><td style="padding:24px 28px 28px;"><div style="' + P + 'font-size:12px;line-height:1.6;color:' + C.faint + ';">You are getting this because you are one of the three of us. It goes out ' + esc(SCHEDULE_TEXT.replace('Sundays', 'every Sunday')) + '. Want something in the hub changed? Use <b style="font-weight:600;color:' + C.muted + ';">Suggest a change</b> at the bottom of any page.</div></td></tr>'
+    + '<tr><td style="padding:24px 28px 28px;"><div style="' + P + 'font-size:12px;line-height:1.6;color:' + C.faint + ';">You are getting this because you are one of the three of us. ' + esc(cadence) + ' Want something in the hub changed? Use <b style="font-weight:600;color:' + C.muted + ';">Suggest a change</b> at the bottom of any page.</div></td></tr>'
     + '</table></td></tr></table></body></html>';
 
   // ----- plain text (the same content, for mail apps that prefer it) -----
   const T = [];
-  T.push('BEAM · OUR WEEK IN THE HUB', range, '', intro);
-  if (s.steps.length) {
+  T.push(daily ? 'BEAM · WHAT CHANGED IN THE HUB' : 'BEAM · OUR WEEK IN THE HUB', range, '', intro);
+  if (s.steps.length && (!daily || s.moves)) {
     T.push('', 'WHERE WE STAND');
     s.steps.forEach(function (x) { T.push('- [' + x.stage + '] ' + x.title + (x.owner ? ' (' + x.owner + ')' : '') + ': ' + STATUS[x.status][0] + (x.moved ? ', ' + movedBy(x) : '')); });
   }
@@ -845,11 +889,16 @@ export function compose(data, nowMs, opts) {
     T.push('', 'NEW IN THE HUB');
     s.features.forEach(function (e) { T.push('- ' + e.title + (e.what ? ': ' + e.what : '') + (e.suggestedBy ? ' (suggested by ' + e.suggestedBy + ')' : '')); });
   }
-  if (sug.length) T.push('', 'SUGGESTIONS', joinAnd(sug) + '.');
-  T.push('', 'Open the hub: ' + SITE + '/guide.html', '', 'Sent ' + SCHEDULE_TEXT.replace('Sundays', 'every Sunday') + ' to the three of us.');
+  if (sug.length || sent.length) {
+    T.push('', 'SUGGESTIONS');
+    sent.forEach(function (f) { T.push('- ' + (f.by || 'someone') + ' (from ' + sentFrom(f) + '): ' + clip(f.text, 240)); });
+    if (s.suggested.length > sent.length) T.push('  + ' + (s.suggested.length - sent.length) + ' more');
+    if (sug.length) T.push(joinAnd(sug) + '.');
+  }
+  T.push('', 'Open the hub: ' + SITE + '/guide.html', '', 'Sent to the three of us. ' + cadence);
 
   return {
     subject: subject, html: html, text: T.join('\n'),
-    counts: { meetings: s.meetings.length, files: s.filesKnown ? s.files.length : null, posts: s.posts.length, roadmapUpdates: s.moves, features: s.features.length, openSuggestions: s.open, built: s.built, declined: s.declined, quiet: s.quiet },
+    counts: { meetings: s.meetings.length, files: s.filesKnown ? s.files.length : null, posts: s.posts.length, roadmapUpdates: s.moves, features: s.features.length, suggested: s.suggested.length, openSuggestions: s.open, built: s.built, declined: s.declined, quiet: s.quiet },
   };
 }

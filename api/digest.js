@@ -111,7 +111,8 @@ export default async function handler(req, res) {
         return;
       }
       // &tests=1 also counts suggestions sent under a "(testing)" name, which real emails never do.
-      const c = compose(await gatherWeek(), now.getTime(), { includeTests: q.tests === '1' });
+      // &daily=1 shows the daily email (the last 24 hours) instead of the weekly summary.
+      const c = compose(await gatherWeek(), now.getTime(), { includeTests: q.tests === '1', daily: q.daily === '1' });
       if (q.format === 'json') { res.status(200).json({ subject: c.subject, counts: c.counts }); return; }
       if (q.format === 'text') { res.setHeader('content-type', 'text/plain; charset=utf-8'); res.status(200).send(c.subject + '\n\n' + c.text); return; }
       res.setHeader('content-type', 'text/html; charset=utf-8');

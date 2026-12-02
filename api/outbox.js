@@ -13,6 +13,8 @@
 //   suggestion alerts   to "mike"      a suggestion that came in and has not been mailed
 //   activity alerts     to "mike"      a new board post, roadmap status, meeting or Library file
 //   the weekly summary  to "everyone"  due from Sunday 6 PM Mountain until Wednesday 6 PM
+//   the daily email     to "everyone"  around 6 PM Mountain on a day when something changed
+//                                      (never Sunday); waits until noon the next day
 // "to" is a role, never an address: the addresses live with the task that delivers, not here
 // and not in this public repo.
 //
@@ -24,7 +26,7 @@
 import {
   listOf, pickForAlert, claimForAlert, markAlerted, composeAlert,
   ACTIVITY_KINDS, activityItems, decideActivity, finishActivity, composeActivity, adminNames, roadmapTitles,
-  boardOf, meetingsOf, bodyOf, weeklyDue, compose, parseOutboxKey,
+  boardOf, meetingsOf, bodyOf, weeklyDue, dailyDue, compose, parseOutboxKey,
 } from './_lib/logic.js';
 import { kvGet, kvUpdate, loadSiteJson, reconcileSuggestions, storeReady } from './_lib/store.js';
 import { gatherWeek, libraryFiles } from './_lib/week.js';
@@ -110,6 +112,29 @@ export default async function handler(req, res) {
       }
       if (w.due) mail.push(pack('w|' + w.date, 'everyone', compose(await gatherWeek(), w.asOf)));
 
+      // 4. The daily email: only for a day when something changed.
+      let day = dailyDue(new Date(now), (await kvGet(DIGEST_STATE)).value || {});
+      if (day.due) {
+        const today = compose(await gatherWeek(), day.asOf, { daily: true });
+        if (today.counts.quiet) {
+          // Nothing happened that day. Note it as done, so it is not worked out again every hour.
+          if (!dry) {
+            await kvUpdate(DIGEST_STATE, function (s) {
+              const cur = s || {};
+              return (cur.lastDaily && cur.lastDaily >= day.date) ? undefined : Object.assign({}, cur, { lastDaily: day.date });
+            });
+          }
+        } else {
+          if (!dry) {
+            await kvUpdate(DIGEST_STATE, function (s) {
+              day = dailyDue(new Date(now), s || {});
+              return day.due ? Object.assign({}, s || {}, { dailyClaim: { date: day.date, at: iso } }) : undefined;
+            });
+          }
+          if (day.due) mail.push(pack('d|' + day.date, 'everyone', today));
+        }
+      }
+
       res.status(200).json({ mail: mail, count: mail.length, dry: dry || undefined });
       return;
     }
@@ -130,11 +155,18 @@ export default async function handler(req, res) {
           });
         } else if (k.type === 'a') {
           await kvUpdate(ALERT_STATE, function (s) { return finishActivity(s, k.kind, k.upTo, now); });
-        } else {
+        } else if (k.type === 'w') {
           await kvUpdate(DIGEST_STATE, function (s) {
             const next = Object.assign({}, s || {});
             delete next.claim;
             if (!next.lastSent || next.lastSent < k.date) { next.lastSent = k.date; next.lastSentAt = iso; next.lastVia = 'outbox'; next.lastError = null; }
+            return next;
+          });
+        } else {
+          await kvUpdate(DIGEST_STATE, function (s) {
+            const next = Object.assign({}, s || {});
+            delete next.dailyClaim;
+            if (!next.lastDaily || next.lastDaily < k.date) { next.lastDaily = k.date; next.lastDailyAt = iso; }
             return next;
           });
         }

@@ -16,7 +16,7 @@ function report(ok, what, err) { checked++; if (!ok) bad++; print((ok ? '  ok   
 
 try { checkSyntax('hub.js'); report(true, 'hub.js'); } catch (e) { report(false, 'hub.js', String(e)); }
 
-['guide.html', 'index.html', 'progress.html', 'documents.html', 'meetings.html', 'build.html'].forEach(function (page) {
+['guide.html', 'index.html', 'progress.html', 'board.html', 'documents.html', 'meetings.html', 'build.html'].forEach(function (page) {
   var html = readFile(page), re = /<script([^>]*)>([\s\S]*?)<\/script>/g, m, n = 0;
   while ((m = re.exec(html))) {
     if (/\bsrc=/.test(m[1])) continue;

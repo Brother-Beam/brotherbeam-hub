@@ -1,6 +1,22 @@
 {
   "entries": [
     {
+      "id": "daily-email",
+      "at": "2026-12-02T02:41:00Z",
+      "title": "A daily email when something changed",
+      "what": "On any day when something changes in the hub, a short email goes to all three of us that evening: what was posted, files added, meetings logged, roadmap changes and suggestions sent. A day when nothing changed gets no email, and Sunday is covered by the weekly summary.",
+      "suggestedBy": "Nate",
+      "resolves": ["fmx4xqfk3w8qdqu"]
+    },
+    {
+      "id": "message-board-tab",
+      "at": "2026-12-02T02:40:00Z",
+      "title": "The Message Board has its own tab",
+      "what": "The board has moved off Our RoadMap to its own page in the menu, so there is one clear place for the three of us to talk. Everything already posted is still there.",
+      "suggestedBy": "Nate",
+      "resolves": []
+    },
+    {
       "id": "weekly-email",
       "at": "2026-11-26T18:38:00Z",
       "title": "A weekly email, from Sunday evening",

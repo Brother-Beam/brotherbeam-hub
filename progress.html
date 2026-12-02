@@ -54,18 +54,10 @@
       .stamp { font-size:11px; color:var(--faint); line-height:1.4; }
       .item.s-done .tt { color:var(--muted); } .item.s-done { border-left-color:var(--good); } .item.s-progress { border-left-color:var(--accent); } .item.s-blocked { border-left-color:var(--warn); }
 
-      .board { margin-top:14px; }
-      .post { display:flex; flex-direction:column; gap:10px; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:16px 18px; }
-      .post .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-      .post input.name { font:inherit; font-size:13px; padding:8px 11px; border:1px solid var(--line); border-radius:6px; width:150px; }
-      .post textarea { font:inherit; font-size:14px; padding:10px 12px; border:1px solid var(--line); border-radius:6px; min-height:60px; resize:vertical; width:100%; }
-      .post button { font:inherit; font-weight:500; letter-spacing:.12em; text-transform:uppercase; font-size:12px; background:var(--ink); color:#fff; border:0; border-radius:999px; padding:10px 22px; cursor:pointer; align-self:flex-start; }
       .sync { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); margin-left:auto; } .sync.err { color:var(--warn); }
-      .feed { margin-top:6px; }
-      .msg { padding:14px 2px; border-bottom:1px solid var(--hair); }
-      .msg .m-h { font-size:12px; color:var(--faint); letter-spacing:.04em; } .msg .m-h b { color:var(--ink); font-weight:500; }
-      .msg .m-t { font-size:14px; margin-top:4px; white-space:pre-wrap; }
-      .empty { color:var(--faint); font-size:13px; padding:10px 0; }
+      .sub a { color:var(--accent); text-decoration:none; }
+      .who { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:22px; font-size:12px; color:var(--faint); }
+      .who input.name { font:inherit; font-size:13px; padding:8px 11px; border:1px solid var(--line); border-radius:6px; width:150px; background:var(--surface); color:var(--ink); }
 
       .fb-note { font-size:13px; color:var(--muted); margin:0 0 6px; max-width:62ch; } .fb-note b { color:var(--ink); font-weight:500; }
       .fb-list { margin-top:10px; display:flex; flex-direction:column; gap:10px; }
@@ -92,6 +84,7 @@
           <span class="divi"></span>
           <span class="grp grp-b">
             <a href="progress.html" class="on">Our RoadMap</a>
+            <a href="board.html">Message Board</a>
             <a href="documents.html">Our Library</a>
             <a href="meetings.html">Meeting Minutes</a>
           </span>
@@ -106,7 +99,8 @@
     <div class="wrap">
       <p class="kick">Where we are</p>
       <h1>Progress</h1>
-      <p class="sub">The next deliverable and who owns it, what comes after, and a running board where we post in real time about where we are against our timeline.</p>
+      <p class="sub">The next deliverable and who owns it, and what comes after. Change a status and the other two see it. To post an update or talk something through, use the <a href="board.html">Message Board</a>.</p>
+      <div class="who"><input class="name" id="name" placeholder="your name" /><span>changing statuses as</span><span class="sync" id="sync">loading&hellip;</span></div>
 
       <div class="sec">
         <div class="sec-h"><p class="label">Now &middot; the next deliverable</p><span class="line"></span></div>
@@ -116,16 +110,6 @@
       <div class="sec">
         <div class="sec-h"><p class="label">Next &middot; once that is done</p><span class="line"></span></div>
         <div id="next-list"></div>
-      </div>
-
-      <div class="sec">
-        <div class="sec-h"><p class="label">Message board</p><span class="sync" id="sync">loading&hellip;</span></div>
-        <div class="post">
-          <div class="row"><input class="name" id="name" placeholder="your name" /><span style="font-size:12px;color:var(--faint)">posting as</span></div>
-          <textarea id="text" placeholder="Where are we at? Drop an update, a blocker, a date, a win."></textarea>
-          <button id="postbtn" type="button">Post</button>
-        </div>
-        <div class="feed" id="feed"></div>
       </div>
 
       <div class="sec" id="suggestions">
@@ -138,7 +122,7 @@
         // clears finished ones itself, so there is nothing to remove from here.
         (function () {
           var listEl = document.getElementById('fb-list'), syncEl = document.getElementById('fb-sync');
-          var PAGES = { guide:'Guide', index:'Our Vision', progress:'Our RoadMap', documents:'Our Library', meetings:'Meeting Minutes', build:'How I built this', hub:'The hub' };
+          var PAGES = { guide:'Guide', index:'Our Vision', progress:'Our RoadMap', board:'Message Board', documents:'Our Library', meetings:'Meeting Minutes', build:'How I built this', hub:'The hub' };
           var loading = false;
           function esc(x) { return String(x==null?'':x).replace(/[&<>"']/g, function (c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
           function when(iso) { if (!iso) return ''; try { var d=new Date(iso); return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}); } catch(e){ return ''; } }
@@ -164,24 +148,24 @@
         })();
       </script>
 
-      <p class="foot">Beam &middot; shared across the three of us &middot; real-time against our timeline</p>
+      <p class="foot">Beam &middot; shared across the three of us</p>
     </div>
 
     <script>
       (function () {
-        // ?sandbox=1 points this page at separate test storage (see the endpoint's header).
+        // ?sandbox=1 points this page at separate test storage (see api/board.js).
         // Nothing done on a sandbox page touches the real data.
         var SANDBOX = /[?&]sandbox=1(&|$)/.test(location.search);
         if (SANDBOX) {
           var flag = document.createElement('div');
-          flag.textContent = 'Sandbox: test data only. Nothing on this page touches the real board.';
+          flag.textContent = 'Sandbox: test data only. Nothing on this page touches the real roadmap.';
           flag.style.cssText = 'background:#B3382C;color:#fff;font-size:12px;letter-spacing:.06em;text-align:center;padding:8px 12px;';
           document.body.insertBefore(flag, document.body.firstChild);
         }
         var API = '/api/board' + (SANDBOX ? '?sandbox=1' : '');
 
-        // The roadmap itself lives in roadmap.json, so this page and the weekly email
-        // always describe the same steps. To change the roadmap, edit that file.
+        // The roadmap itself lives in roadmap.json, so this page and the emails always
+        // describe the same steps. To change the roadmap, edit that file.
         fetch('roadmap.json', { cache:'no-store' })
           .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
           .then(function (rm) { start((rm && rm.now) || [], (rm && rm.next) || []); })
@@ -191,19 +175,19 @@
           var STATUS = [['todo','Not started'],['progress','In progress'],['blocked','Blocked'],['done','Done']];
           var LKEY = 'bb-progress-local' + (SANDBOX ? '-sandbox' : ''), NKEY = 'bb-progress-name';
           // What this page shows is a copy of what the server last sent. The page never sends
-          // that copy back. Each change goes up as one small action (a post, or one step's
-          // status), the server applies it to whatever is stored at that moment, and replies
-          // with the up-to-date board. So two of us acting at once cannot erase each other.
-          // The copy kept in localStorage is only for showing something if the server cannot
-          // be reached; it is never used to save.
-          var state = { items:{}, messages:[] }, sending = 0, stamp = 0, failed = null;
-          var nowEl = document.getElementById('now-list'), nextEl = document.getElementById('next-list'), feedEl = document.getElementById('feed'), syncEl = document.getElementById('sync'), nameEl = document.getElementById('name'), textEl = document.getElementById('text'), postBtn = document.getElementById('postbtn');
+          // that copy back. A status change goes up as one small action, the server applies
+          // it to whatever is stored at that moment, and replies with the up-to-date statuses.
+          // So two of us acting at once cannot erase each other. The copy kept in localStorage
+          // is only for showing something if the server cannot be reached; it is never used
+          // to save. (The board posts share this stored value; they live on board.html.)
+          var items = {}, sending = 0, stamp = 0, failed = null;
+          var nowEl = document.getElementById('now-list'), nextEl = document.getElementById('next-list'), syncEl = document.getElementById('sync'), nameEl = document.getElementById('name');
           try { nameEl.value = localStorage.getItem(NKEY) || ''; } catch (e) {}
           nameEl.addEventListener('change', function () { try { localStorage.setItem(NKEY, nameEl.value.trim()); } catch (e) {} });
           function me() { return (nameEl.value || '').trim() || 'someone'; }
           function esc(x) { return String(x==null?'':x).replace(/[&<>"']/g, function (c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
           function when(iso) { if (!iso) return ''; try { var d=new Date(iso); return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}); } catch(e){ return ''; } }
-          function it(id) { return state.items[id] || { status:'todo' }; }
+          function it(id) { return items[id] || { status:'todo' }; }
           function sync(text, isErr) { syncEl.textContent = text; syncEl.className = 'sync' + (isErr ? ' err' : ''); }
 
           function card(x, isNow) {
@@ -218,14 +202,13 @@
           function render() {
             nowEl.innerHTML = NOW.map(function (x){ return card(x, true); }).join('');
             nextEl.innerHTML = NEXT.map(function (x){ return card(x, false); }).join('');
-            feedEl.innerHTML = (state.messages||[]).slice().reverse().map(function (m){ return '<div class="msg"><div class="m-h"><b>'+esc(m.by)+'</b> &middot; '+esc(when(m.at))+'</div><div class="m-t">'+esc(m.text)+'</div></div>'; }).join('') || '<div class="empty">No posts yet. Be the first to say where we are at.</div>';
             document.querySelectorAll('[data-status]').forEach(function (el) {
               el.addEventListener('change', function () { el.disabled = true; send({ action:'status', id:el.dataset.status, status:el.value, by:me() }); });
             });
           }
           function show(board) {
-            state = { items:(board && board.items) || {}, messages:(board && board.messages) || [] };
-            try { localStorage.setItem(LKEY, JSON.stringify(state)); } catch (e) {}
+            items = (board && board.items) || {};
+            try { localStorage.setItem(LKEY, JSON.stringify({ items: items })); } catch (e) {}
             render();
           }
 
@@ -240,22 +223,20 @@
               }, function () { throw new Error('Could not reach the server.'); });
           }
 
-          // Send one change. On success the server's reply replaces what is shown. On failure
-          // nothing changes on screen except a message, and whatever was typed stays put.
-          function send(body, done) {
+          // Send one status change. On success the server's reply replaces what is shown. On
+          // failure the dropdown snaps back and its card says why.
+          function send(body) {
             sending++; stamp++;
             sync('saving\u2026');
             ask(body).then(function (j) {
               sending--; failed = null;
               show(j.board);
               sync('saved \u00b7 ' + when(new Date().toISOString()));
-              if (done) done(true);
             }, function (e) {
               sending--;
-              failed = body.action === 'status' ? { id:body.id, msg:e.message } : null;
+              failed = { id:body.id, msg:e.message };
               render();
               sync('not saved: ' + e.message, true);
-              if (done) done(false);
             });
           }
           // Pull the latest. Skipped while a change is on its way up: that reply is newer.
@@ -265,25 +246,18 @@
             ask().then(function (j) {
               if (mine !== stamp || sending) return;
               show(j);
-              sync('shared \u00b7 ' + (j.updatedAt ? when(j.updatedAt) : 'nothing yet'));
+              sync('shared');
             }, function (e) {
               if (mine !== stamp) return;
               var cached = false;
-              if (!state.messages.length && !Object.keys(state.items).length) {
-                try { var c = JSON.parse(localStorage.getItem(LKEY)); if (c) { state = { items:c.items || {}, messages:c.messages || [] }; cached = true; } } catch (x) {}
+              if (!Object.keys(items).length) {
+                try { var c = JSON.parse(localStorage.getItem(LKEY)); if (c && c.items) { items = c.items; cached = true; } } catch (x) {}
                 render();
               }
-              sync('cannot reach the shared board: ' + e.message + (cached ? ' Showing the last copy saved on this device.' : ''), true);
+              sync('cannot reach the shared roadmap: ' + e.message + (cached ? ' Showing the last copy saved on this device.' : ''), true);
             });
           }
-          function post() {
-            var t = (textEl.value || '').trim();
-            if (!t) { textEl.focus(); return; }
-            postBtn.disabled = true;
-            send({ action:'post', by:me(), text:t }, function (ok) { postBtn.disabled = false; if (ok) textEl.value = ''; });
-          }
 
-          postBtn.addEventListener('click', post);
           render(); load();
           setInterval(function () { if (!document.hidden) load(); }, 45000);
           document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
