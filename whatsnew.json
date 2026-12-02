@@ -1,12 +1,22 @@
 {
   "entries": [
     {
+      "id": "board-forum-titles",
+      "at": "2026-12-02T03:38:00Z",
+      "title": "The Message Board reads like a forum",
+      "what": "Each topic now gets a short title, written by AI from the post that started it, and the board is a list of those titles. Click one to open that conversation on its own page, read it top to bottom, and reply under it. Emails about a post say which topic it is in.",
+      "suggestedBy": "Mike",
+      "resolves": []
+    },
+    {
       "id": "board-topics",
       "at": "2026-12-02T03:05:00Z",
       "title": "Topics and replies on the Message Board",
       "what": "Every post on the board now opens a topic. Open one to read the replies and add yours, so one conversation does not bury the others. Emails about a post link straight to its topic, so replying is one click.",
       "suggestedBy": "Nate",
-      "resolves": ["fmx4xohp7u78vet"]
+      "resolves": [
+        "fmx4xohp7u78vet"
+      ]
     },
     {
       "id": "board-tags",
@@ -30,7 +40,9 @@
       "title": "A daily email when something changed",
       "what": "On any day when something changes in the hub, a short email goes to all three of us that evening: what was posted, files added, meetings logged, roadmap changes and suggestions sent. A day when nothing changed gets no email, and Sunday is covered by the weekly summary.",
       "suggestedBy": "Nate",
-      "resolves": ["fmx4xqfk3w8qdqu"]
+      "resolves": [
+        "fmx4xqfk3w8qdqu"
+      ]
     },
     {
       "id": "message-board-tab",
