@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "id": "file-threads",
+      "at": "2026-12-05T18:33:00Z",
+      "title": "Comment on a file, and post a document in a thread",
+      "what": "Every file in Our Library now has a Comment link under it. It opens that file’s own thread on the Message Board, where the three of us can talk about it. In any thread, Add a document puts a file on your post and into the Library, so a new version can go in as a reply. A web address in a post is now a link you can click. Emails about a post say which file it is about and name the documents that came with it.",
+      "suggestedBy": "Mike",
+      "resolves": []
+    },
+    {
       "id": "plain-wording",
       "at": "2026-12-02T03:51:00Z",
       "title": "Plainer wording on every page",

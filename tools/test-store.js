@@ -947,7 +947,37 @@ group('Files in posts, end to end');
   r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'trying a document', files: [{ path: TRIAL }] }, { sandbox: '1' });
   await hit(bloblist, 'GET', null, { pw: 'scooter' });
   eq([r.code, box.sent.length - sentBefore], [201, 0], 'a document posted in the sandbox causes no email at all, not even as a new Library file');
+
+  // The same, when the hub cannot send and the outbox hands the email to Claude (how the live site runs).
+  const outbox = await loadHandler('outbox'), PW = { pw: 'scooter' };
+  const kinds = (res) => res.body.mail.map((m) => m.key.split('|').slice(0, 2).join('|')).sort();
   box.ready = false; box.sent = [];
+  process.env.BLOB_READ_WRITE_TOKEN = 't';
+  put('beam-digest-state', { lastSent: '2099-01-01', lastDaily: '2099-01-01' });
+  put('beam-feedback', { feedback: [] });
+  put('beam-progress', { items: {}, messages: [] });
+  delete db['beam-alert-state'];
+  globalThis.__blobs = [{ pathname: DECK, uploadedAt: new Date(Date.now() - 3600000), size: 2202009 }];
+  r = await hit(outbox, 'GET', null, PW);
+  eq(r.body.count, 0, 'the outbox starts with nothing to hand over');
+  globalThis.__blobs.push({ pathname: NEW, uploadedAt: new Date(), size: 5100 });
+  await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'The new plan', files: [{ path: NEW, size: 5100 }] });
+  globalThis.__blobs.push({ pathname: TRIAL, uploadedAt: new Date(Date.now() + 5), size: 12 });      // still on the sandbox board from above
+  r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1' });
+  eq([kinds(r), /Document: Plan v2\.docx \(5 KB\)\./.test(r.body.mail[0].text)], [['a|posts'], true], 'the outbox hands over one email for a post with a document: the post, naming the document, and no "new file" email');
+  r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1', sandbox: '1' });
+  eq(kinds(r).indexOf('a|files'), -1, 'and a dry look at the sandbox board leaves it out as well');
+  globalThis.__blobs.push({ pathname: 'Loose-ZyXwVuTsRqPoNmLkJiHgFeDc.pdf', uploadedAt: new Date(Date.now() + 10), size: 9 });
+  r = await hit(outbox, 'GET', null, PW);
+  const fileMail = r.body.mail.filter((m) => m.key.indexOf('a|files') === 0)[0];
+  eq([kinds(r), fileMail && fileMail.subject], [['a|files', 'a|posts'], 'New file in the Library: Loose.pdf'], 'a file added the ordinary way is still handed over, alone');
+  brokenKey = 'beam-progress-sandbox';
+  r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1' });
+  brokenKey = '';
+  eq(r.code, 200, 'the outbox still answers when the sandbox board cannot be read');
+  await hit(outbox, 'POST', { sent: r.body.mail.map((m) => m.key) }, PW);
+  delete db['beam-progress-sandbox'];
+  box.sent = [];
 }
 
 group('Mail settings (the real module)');

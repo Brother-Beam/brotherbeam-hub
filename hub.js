@@ -5,6 +5,9 @@
  *   2. "What's new"        reads whatsnew.json. On the Guide it fills the What's new list;
  *                          on every other page it puts a dot next to Guide in the menu
  *                          when there is something this device has not seen yet.
+ *   3. window.BeamLibrary  the one way a page adds a file to Our Library or links to one.
+ *                          Our Library uses it for its own uploads, and the Message Board
+ *                          for a document posted in a thread.
  *
  * Change it here and every page gets the change. Nothing in here is page-specific.
  */
@@ -151,6 +154,46 @@
       })
       .catch(function () { if (listEl) listEl.innerHTML = '<div class="wn-empty">Could not load the updates just now. Reload the page to try again.</div>'; });
   }
+
+  // ------------------------------------------------------------ Our Library, from any page
+  // The Library's files are private: they are added and downloaded through /api/blob-*,
+  // which ask for the hub password. LIB_PW is that password, the same convenience lock
+  // Our Library has in its own source; it is not a secret. What keeps the Library private
+  // on a shared link is the gate on its page, so a page that is not the Library asks
+  // unlocked() before it offers to add a file or download one: a device that has never
+  // opened the Library with the password is sent there first.
+  //
+  // A file is known everywhere by its path in the store (what upload() resolves with, and
+  // what a post on the board keeps). name() is how that path is shown to a person; keep it
+  // in step with baseName() in api/_lib/logic.js.
+  var GATE_KEY = 'bb-docs-gate2', LIB_PW = 'scooter';
+  function libName(path) { return String(path || '').split('/').pop().replace(/-[a-zA-Z0-9]{20,}(?=\.[^.]+$)/, ''); }
+  window.BeamLibrary = {
+    MAX_BYTES: 50 * 1048576,                // the most one file can be; api/blob-upload.js holds the real limit
+    unlocked: function () { return get(GATE_KEY) === 'ok'; },
+    name: libName,
+    size: function (n) { if (n == null || isNaN(n)) return ''; if (n < 1024) return n + ' B'; if (n < 1048576) return (n / 1024).toFixed(0) + ' KB'; return (n / 1048576).toFixed(1) + ' MB'; },
+    // The address that downloads a file.
+    href: function (path, name) { return '/api/blob-get?pw=' + encodeURIComponent(LIB_PW) + '&path=' + encodeURIComponent(path) + '&name=' + encodeURIComponent(name || libName(path)); },
+    // The address of a file's row in Our Library (the page asks for the password if it has to).
+    page: function (path) { return 'documents.html#f=' + encodeURIComponent(path); },
+    // Adds one file. onProgress is called with a whole number from 0 to 100. Resolves with
+    // { path, name, size, url }; rejects with an Error whose message a person can read.
+    upload: function (file, onProgress) {
+      return import('https://esm.sh/@vercel/blob@2.9.0/client').then(function (mod) {
+        return mod.upload(file.name, file, {
+          access: 'private',
+          handleUploadUrl: '/api/blob-upload',
+          multipart: true,
+          clientPayload: JSON.stringify({ pw: LIB_PW }),
+          onUploadProgress: function (p) { if (onProgress && p && p.percentage != null) onProgress(Math.round(p.percentage)); }
+        });
+      }).then(function (r) {
+        if (!r || !r.pathname) throw new Error('the Library did not say where it put the file');
+        return { path: r.pathname, name: libName(r.pathname), size: file.size, url: r.url };
+      });
+    }
+  };
 
   function start() {
     var s = document.createElement('style');

@@ -889,6 +889,8 @@ group('The board: files in posts');
   const withDoc = L.buildPost({ by: 'Pat', text: 'Here is v2', re: top.id, files: [{ path: PLAN, size: 4000 }] }, NOW + 3000).post;
   b = L.addPost(b, withDoc, NOW + 3000).board;
   eq([L.postPaths(top), L.postPaths(withDoc), L.postPaths({ text: 'x' }), L.attachedPaths(b)], [[DECK], [PLAN], [], { [PLAN]: 1 }], 'the paths a post points at, and every document posted on the board');
+  eq(L.notPosted([{ pathname: PLAN }, { pathname: DECK }, { pathname: 'Loose.pdf' }], [b, null, { messages: [{ by: 'x', at: ago(1), text: 't', files: [{ path: 'Loose.pdf' }] }] }]).map((x) => x.pathname), [DECK],
+    'a file posted in a thread on any board is left out of the "new file" alert; one that is only commented on is not; a board that could not be read leaves nothing out');
   const stored = L.postsOf({ messages: [{ by: 'x', at: ago(1), text: 't', files: [{ path: '/bad' }, { path: PLAN, name: 'old name' }], about: { path: '/bad' } }] })[0];
   eq([stored.files, stored.about], [[{ path: PLAN, name: 'Plan.docx' }], undefined], 'whatever is stored, only real Library references are ever shown');
   const titled = L.saveTitles(L.boardOf(b), { [top.id]: 'An AI title' }, ago(0));

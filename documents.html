@@ -61,7 +61,11 @@
 
       .list { margin-top:30px; }
       .list .k { font-size:10px; font-weight:500; letter-spacing:.24em; text-transform:uppercase; color:var(--faint); margin:0 0 10px; }
-      .file { display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:14px 16px; margin-top:10px; }
+      .file { display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:14px 16px; margin-top:10px; scroll-margin-top:14px; transition:border-color .3s ease, background-color .3s ease; }
+      .file.flash { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+      .file .talk { font-size:12.5px; color:var(--muted); margin-top:6px; overflow-wrap:anywhere; }
+      .file .talk a { color:var(--accent); text-decoration:none; font-weight:500; }
+      .file .talk a:hover { text-decoration:underline; }
       .file .nm { font-size:14.5px; font-weight:500; word-break:break-word; }
       .file .nm a { color:var(--ink); text-decoration:none; }
       .file .nm a:hover { color:var(--accent); }
@@ -112,7 +116,7 @@
 
     <div class="wrap">
       <h1>Our Library</h1>
-      <p class="sub">Our shared files: decks, resumes, the business case, workshop notes, anything the three of us should have in one place. Drop a file to add it. This page is private: only someone with the password can open or download what is here.</p>
+      <p class="sub">Our shared files: decks, resumes, the business case, workshop notes, anything the three of us should have in one place. Drop a file to add it. <b style="color:var(--ink);font-weight:500">Comment</b> under a file opens its thread on the Message Board, where the three of us can talk about it. This page is private: only someone with the password can open or download what is here.</p>
 
       <div class="drop" id="drop">
         <input type="file" id="picker" style="display:none" multiple />
@@ -154,6 +158,64 @@
         function fmtDate(iso) { try { return new Date(iso).toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' }); } catch (e) { return ''; } }
         function baseName(p) { var s = String(p || '').split('/').pop(); return s.replace(/-[a-zA-Z0-9]{20,}(?=\.[^.]+$)/, ''); }
         function setStatus(msg, err) { statusEl.textContent = msg || ''; statusEl.className = 'status' + (err ? ' err' : ''); }
+        function clip(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trim() + '…' : s; }
+
+        // What the Message Board says about each file, by the file's path: the thread of
+        // comments on it (threads), and the post it came with if it was posted in a thread
+        // (posted). null until the board has answered. The rows do not wait for it: every
+        // file has a Comment link from the start, and the board page finds the file's thread
+        // by itself if there is one.
+        var talk = null;
+        function talkHtml(path) {
+          var t = talk && talk.threads[path], p = talk && talk.posted[path], bits = [];
+          if (t) bits.push('<a href="board.html#' + esc(t.id) + '">' + t.n + (t.n === 1 ? ' comment' : ' comments') + '</a>, last from ' + esc(t.by) + ' ' + esc(fmtDate(t.at)));
+          else bits.push('<a href="board.html#about=' + esc(encodeURIComponent(path)) + '">Comment</a>');
+          if (p) bits.push('posted by ' + esc(p.by) + ' in <a href="board.html#' + esc(p.id) + '">' + esc(p.title) + '</a>');
+          return bits.join(' &middot; ');
+        }
+        function drawTalk() {
+          filesEl.querySelectorAll('.file').forEach(function (row) {
+            var el = row.querySelector('.talk');
+            if (el) el.innerHTML = talkHtml(row.getAttribute('data-path'));
+          });
+        }
+        function loadTalk() {
+          fetch('/api/board', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(function (j) {
+              var posts = (j && j.messages) || [], byId = {}, threads = {}, posted = {};
+              posts.forEach(function (p) { byId[p.id] = p; });
+              posts.forEach(function (p) {
+                var top = byId[p.re || p.id] || p, when = Date.parse(p.at) || 0;
+                if (top.about) {
+                  var t = threads[top.about.path] || (threads[top.about.path] = { id: top.id, n: 0, by: '', at: '', last: -1 });
+                  t.n++;
+                  if (when >= t.last) { t.last = when; t.by = p.by; t.at = p.at; }
+                }
+                (p.files || []).forEach(function (f) {
+                  if (!posted[f.path]) posted[f.path] = { id: p.id, by: p.by, title: clip(top.title || top.text, 60) || 'a thread' };
+                });
+              });
+              talk = { threads: threads, posted: posted };
+              drawTalk();
+            })
+            .catch(function () { /* the Comment links work without it */ });
+        }
+
+        // "#f=<a file's path>" in the address points at one file (the Message Board links
+        // here that way). Bring that file into view, once for each address.
+        var spotted = '';
+        function spot() {
+          var h = location.hash || '';
+          if (h.indexOf('#f=') !== 0 || h === spotted) return;
+          spotted = h;
+          var want = '', row = null;
+          try { want = decodeURIComponent(h.slice(3)); } catch (e) {}
+          filesEl.querySelectorAll('.file').forEach(function (r) { if (r.getAttribute('data-path') === want) row = r; });
+          if (!row) { setStatus('That file is no longer in Our Library.', true); return; }
+          row.scrollIntoView({ block: 'center' });
+          row.classList.add('flash');
+          setTimeout(function () { row.classList.remove('flash'); }, 2600);
+        }
 
         // mine: this list follows our own upload. The name this device remembers is sent
         // along so the hub knows whose upload it was (and does not email Mike about his own).
@@ -163,24 +225,28 @@
           fetch('/api/blob-list?pw=' + encodeURIComponent(PW), who ? { headers: { 'x-hub-by': who } } : undefined).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(function (j) {
               var files = (j && j.files) || [];
-              if (!files.length) { filesEl.innerHTML = '<div class="empty">No documents yet. Add the first one above.</div>'; return; }
+              if (!files.length) { filesEl.innerHTML = '<div class="empty">No documents yet. Add the first one above.</div>'; spot(); return; }
               filesEl.innerHTML = files.map(function (f) {
                 var nm = baseName(f.pathname);
                 var dl = '/api/blob-get?pw=' + encodeURIComponent(PW) + '&path=' + encodeURIComponent(f.pathname) + '&name=' + encodeURIComponent(nm);
-                return '<div class="file"><div><div class="nm"><a href="' + esc(dl) + '">' + esc(nm) + '</a></div>'
-                  + '<div class="meta">' + esc(fmtSize(f.size)) + ' &middot; ' + esc(fmtDate(f.uploadedAt)) + '</div></div>'
+                return '<div class="file" data-path="' + esc(f.pathname) + '"><div><div class="nm"><a href="' + esc(dl) + '">' + esc(nm) + '</a></div>'
+                  + '<div class="meta">' + esc(fmtSize(f.size)) + ' &middot; ' + esc(fmtDate(f.uploadedAt)) + '</div>'
+                  + '<div class="talk">' + talkHtml(f.pathname) + '</div></div>'
                   + '<div class="acts"><a class="dl" href="' + esc(dl) + '">Download</a>'
-                  + '<button class="rm" title="Remove" data-url="' + esc(f.url) + '" data-name="' + esc(nm) + '">&times;</button></div></div>';
+                  + '<button class="rm" title="Remove" data-url="' + esc(f.url) + '" data-name="' + esc(nm) + '" data-path="' + esc(f.pathname) + '">&times;</button></div></div>';
               }).join('');
               filesEl.querySelectorAll('.rm').forEach(function (b) {
-                b.addEventListener('click', function () { removeFile(b.getAttribute('data-url'), b.getAttribute('data-name')); });
+                b.addEventListener('click', function () { removeFile(b.getAttribute('data-url'), b.getAttribute('data-name'), b.getAttribute('data-path')); });
               });
+              spot();
+              loadTalk();
             })
             .catch(function (e) { filesEl.innerHTML = '<div class="empty">Could not load the file list (' + esc(e.message) + '). The Blob store may not be set up yet.</div>'; });
         }
 
-        function removeFile(url, name) {
-          if (!window.confirm('Remove "' + name + '"? This cannot be undone.')) return;
+        function removeFile(url, name, path) {
+          var talked = talk && (talk.threads[path] || talk.posted[path]);
+          if (!window.confirm('Remove "' + name + '"? This cannot be undone.' + (talked ? ' What was said about it stays on the Message Board, but it will no longer open from there.' : ''))) return;
           fetch('/api/blob-delete?pw=' + encodeURIComponent(PW) + '&url=' + encodeURIComponent(url), { method: 'POST' })
             .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(function () { setStatus('Removed ' + name + '.'); loadFiles(); })
@@ -192,15 +258,9 @@
           pbar.classList.add('on'); pfill.style.width = '0%';
           setStatus('Uploading ' + file.name + '…');
           try {
-            var mod = await import('https://esm.sh/@vercel/blob@2.9.0/client');
-            var upload = mod.upload;
-            await upload(file.name, file, {
-              access: 'private',
-              handleUploadUrl: '/api/blob-upload',
-              multipart: true,
-              clientPayload: JSON.stringify({ pw: PW }),
-              onUploadProgress: function (p) { if (p && p.percentage != null) pfill.style.width = Math.round(p.percentage) + '%'; }
-            });
+            // hub.js holds the one way a file is added, so this page and the Message Board do it the same.
+            if (!window.BeamLibrary) throw new Error('the page has not finished loading. Reload it and try again');
+            await window.BeamLibrary.upload(file, function (pct) { pfill.style.width = pct + '%'; });
             setStatus('Added ' + file.name + '.');
           } catch (e) {
             setStatus('Upload failed: ' + ((e && e.message) || e), true);
@@ -219,6 +279,7 @@
         ['dragenter','dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
         ['dragleave','drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
         drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files); });
+        window.addEventListener('hashchange', spot);
 
         loadFiles();
       }

@@ -667,6 +667,17 @@ export function attachedPaths(board) {
   return out;
 }
 
+// The Library's files (as the store lists them) that were not posted with a post on any of
+// these boards (as stored; one that could not be read is null and leaves nothing out).
+// Everything that announces a new Library file goes through this, so a document posted in a
+// thread is announced once, by the email about its post, and one posted on the sandbox
+// board is not announced at all.
+export function notPosted(blobs, boards) {
+  const posted = {};
+  (boards || []).forEach(function (b) { Object.assign(posted, attachedPaths(boardOf(b))); });
+  return (blobs || []).filter(function (b) { return !posted[b.pathname]; });
+}
+
 const POST_ID = /^p[a-z0-9]{6,24}$/;
 export function isPostId(id) { return typeof id === 'string' && POST_ID.test(id); }
 export function newPostId(nowMs) { return 'p' + nowMs.toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, '0'); }
