@@ -2,8 +2,12 @@
 // Message Board's posts.
 //
 //   GET  /api/board                                       -> { items, messages, people, updatedAt }
-//   POST /api/board { action: 'post', by, text, re?, tags?, urgent? }  -> { ok, board, post }
+//   POST /api/board { action: 'post', by, text, re?, about?, files?, tags?, urgent? }  -> { ok, board, post }
 //        re      the id of the post being answered: the new post is filed in that topic
+//        about   { path }: the file in Our Library this is a comment on. It opens that file's
+//                thread, or joins it if the file already has one (one thread per file)
+//        files   [{ path, size? }]: documents posted with it, already added to the Library.
+//                With documents, text may be left empty
 //        tags    who it is for, e.g. ['nate']: that person gets an email about it
 //        urgent  true to email all three of us about it
 //   POST /api/board { action: 'status', id, status, by }  -> { ok, board }
@@ -24,6 +28,11 @@
 // two people posting or changing statuses at the same moment both land. Posts can only
 // be added; a status change touches one step and nothing else.
 //
+// Files. A post only ever points at files in Our Library (the private Blob store), by
+// their storage path. Before a post that points at any is saved, each path is looked up in
+// the store: a file that is not there is refused out loud, and so is a store that cannot be
+// reached. The Library page counts a file's comments, and links to them, from GET.
+//
 // Email. Mike is told about every post that is not his own. A post that tags Nate or Pat,
 // or is sent to all three, is also put in the outbox for them (api/outbox.js); nothing
 // here needs to do anything for that, because the outbox reads the posts themselves.
@@ -32,7 +41,8 @@
 // (beam-progress-sandbox) instead of the real one. That is how this gets tested on the
 // live site without leaving a trace on the founders' board. In the sandbox only, the
 // action 'reset' empties it again.
-import { bodyOf, boardOf, pagePosts, people, buildPost, addPost, buildStatus, setStatus, stepIds, fits, activityItems, roadmapTitles } from './_lib/logic.js';
+import { list } from '@vercel/blob';
+import { bodyOf, boardOf, pagePosts, people, buildPost, addPost, postPaths, baseName, buildStatus, setStatus, stepIds, fits, activityItems, roadmapTitles } from './_lib/logic.js';
 import { kvGet, kvUpdate, loadSiteJson, storeReady } from './_lib/store.js';
 import { alertActivity, alertState } from './_lib/alerts.js';
 import { nameTopics, titlesReady } from './_lib/titles.js';
@@ -44,6 +54,18 @@ async function titles() { return { titles: roadmapTitles((await loadSiteJson('ro
 // What a page is shown: the statuses, and every post with its id, its topic and (for the
 // post that opens a topic) its title.
 function view(b) { return { items: b.items, messages: pagePosts(b) }; }
+// Which of these Library paths are not in the store. null if the store could not be asked.
+async function missingFiles(paths) {
+  try {
+    const found = await Promise.all(paths.map(async function (p) {
+      const r = await list({ prefix: p, limit: 20 });
+      return ((r && r.blobs) || []).some(function (b) { return b.pathname === p; });
+    }));
+    return paths.filter(function (p, i) { return !found[i]; });
+  } catch (e) {
+    return null;
+  }
+}
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -71,6 +93,12 @@ export default async function handler(req, res) {
     if (body.action === 'post') {
       const made = buildPost(body, now);
       if (!made.ok) { res.status(made.status).json({ error: made.error }); return; }
+      const paths = postPaths(made.post);
+      if (paths.length) {
+        const gone = await missingFiles(paths);
+        if (gone === null) { res.status(502).json({ error: 'Could not reach Our Library to check the file, so this was not posted. Try again in a moment.' }); return; }
+        if (gone.length) { res.status(404).json({ error: '“' + baseName(gone[0]) + '” is not in Our Library any more, so this was not posted.' }); return; }
+      }
       let out = {};
       const saved = await kvUpdate(key, function (v) { out = addPost(boardOf(v), made.post, now); return out.board; });
       if (out.missing) { res.status(404).json({ error: 'The post you are replying to is not on the board. Reload the page and try again.' }); return; }

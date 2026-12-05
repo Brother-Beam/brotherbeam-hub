@@ -888,6 +888,68 @@ group('Alerts when the hub can send its own email');
   box.ready = false;
 }
 
+group('Files in posts, end to end');
+{
+  const board = await loadHandler('board'), bloblist = await loadHandler('blob-list');
+  const put = (key, value) => { db[key] = { value: value, version: ((db[key] || {}).version || 0) + 1 }; };
+  const DECK = 'Beam Deck v2-ZyXwVuTsRqPoNmLkJiHgFeDc.pptx', PLAN = 'Plan-AbCdEfGhIjKlMnOpQrStUvWx.docx', NEW = 'Plan v2-QwErTyUiOpAsDfGhJkLzXcVb.docx';
+  box.ready = true; box.fail = false; box.sent = [];
+  put('beam-progress', { items: {}, messages: [] });
+  delete db['beam-alert-state']; delete db['beam-progress-sandbox'];
+  globalThis.__blobsBroken = false;
+  globalThis.__blobs = [{ pathname: DECK, uploadedAt: new Date(Date.now() - 3600000), size: 2202009 }, { pathname: PLAN, uploadedAt: new Date(Date.now() - 3500000), size: 4000 }];
+  await hit(board, 'GET');
+  await hit(bloblist, 'GET', null, { pw: 'scooter' });       // first look at both: nothing old is emailed
+
+  let r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'Slide 4 needs the new numbers', about: { path: DECK } });
+  eq([r.code, r.body.post.title, r.body.post.about, !!r.body.post.untitled], [201, 'Beam Deck v2.pptx', { path: DECK, name: 'Beam Deck v2.pptx' }, false], 'a comment on a file opens that file\'s thread, titled with the file\'s name');
+  const thread = r.body.post.id;
+  ok(box.sent.length === 1 && /About the file Beam Deck v2\.pptx\./.test(last().text), 'and the email to Mike says which file it is about', last() && last().text);
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'Agreed, and slide 6', about: { path: DECK } });
+  eq([r.code, r.body.post.re, r.body.post.about, r.body.board.messages.filter((m) => !m.re).length], [201, thread, undefined, 1], 'a second comment on the same file joins the same thread: one thread per file');
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'About a file that is gone', about: { path: 'Gone-AbCdEfGhIjKlMnOpQrStUvWx.pdf' } });
+  eq([r.code, /Gone\.pdf.*not in Our Library/.test(r.body.error), db['beam-progress'].value.messages.length], [404, true, 2], 'a comment on a file that is not in the Library is refused, by name');
+
+  globalThis.__blobs.push({ pathname: NEW, uploadedAt: new Date(), size: 5100 });
+  const before = box.sent.length;
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: '', re: thread, files: [{ path: NEW, size: 5100 }] });
+  eq([r.code, r.body.post.text, r.body.post.files], [201, 'Posted a document: Plan v2.docx', [{ path: NEW, name: 'Plan v2.docx', size: 5100 }]], 'a document can be posted in a thread with no words');
+  eq([box.sent.length - before, /Document: Plan v2\.docx \(5 KB\)\./.test(last().text)], [1, true], 'Mike is emailed about the post, and the email names the document');
+  await hit(bloblist, 'GET', null, { pw: 'scooter' });
+  eq(box.sent.length - before, 1, 'and the Library does not announce that document a second time');
+  globalThis.__blobs.push({ pathname: 'Other-ZyXwVuTsRqPoNmLkJiHgFeDc.pdf', uploadedAt: new Date(Date.now() + 20), size: 9 });
+  await hit(bloblist, 'GET', null, { pw: 'scooter' }, { 'x-hub-by': 'Nate' });
+  eq([box.sent.length - before, last().subject], [2, 'New file in the Library: Other.pdf'], 'a file added the ordinary way is still announced, alone');
+
+  r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'x', files: [{ path: 'Nope-AbCdEfGhIjKlMnOpQrStUvWx.pdf' }] });
+  eq(r.code, 404, 'a post carrying a document that is not in the Library is refused');
+  r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'x', files: [{ path: '../secret' }] });
+  eq(r.code, 400, 'a path the Library could not have made is refused');
+  globalThis.__blobsBroken = true;
+  const n = db['beam-progress'].value.messages.length;
+  r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'with the store down', files: [{ path: NEW }] });
+  eq([r.code, db['beam-progress'].value.messages.length], [502, n], 'if the Library cannot be reached to check, nothing is posted');
+  r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'no files, store down' });
+  eq(r.code, 201, 'a post with no files does not depend on the Library at all');
+  r = await hit(bloblist, 'GET', null, { pw: 'scooter' });
+  eq(r.code, 500, 'and the Library list reports its own outage as before');
+  globalThis.__blobsBroken = false;
+
+  brokenKey = 'beam-progress';
+  r = await hit(bloblist, 'GET', null, { pw: 'scooter' });
+  brokenKey = '';
+  eq([r.code, r.body.files.length], [200, 4], 'the Library still lists its files when the board cannot be read');
+
+  r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'sandbox comment', about: { path: PLAN } }, { sandbox: '1' });
+  eq([r.code, r.body.post.title, db['beam-progress'].value.messages.some((m) => m.text === 'sandbox comment')], [201, 'Plan.docx', false], 'files work in the sandbox, and nothing lands on the real board');
+  const TRIAL = 'Trial-MnBvCxZlKjHgFdSaPoIuYtRe.pdf', sentBefore = box.sent.length;
+  globalThis.__blobs.push({ pathname: TRIAL, uploadedAt: new Date(Date.now() + 40), size: 12 });
+  r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'trying a document', files: [{ path: TRIAL }] }, { sandbox: '1' });
+  await hit(bloblist, 'GET', null, { pw: 'scooter' });
+  eq([r.code, box.sent.length - sentBefore], [201, 0], 'a document posted in the sandbox causes no email at all, not even as a new Library file');
+  box.ready = false; box.sent = [];
+}
+
 group('Mail settings (the real module)');
 {
   writeFile('tools/.mailreal-under-test.mjs', readFile('api/_lib/mail.js').replace("from './logic.js'", "from '../api/_lib/logic.js'"));

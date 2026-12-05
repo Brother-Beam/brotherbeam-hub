@@ -309,6 +309,8 @@ export const activityItems = {
       const x = { t: isoOf(m.at), by: m.by, text: m.text, id: m.id, topic: m.re || m.id };
       const title = byId[x.topic] && byId[x.topic].title;
       if (title) x.title = title;
+      if (byId[x.topic] && byId[x.topic].about) x.about = byId[x.topic].about.name;
+      if (m.files) x.files = m.files.map(function (f) { const o = { name: f.name }; if (f.size != null) o.size = f.size; return o; });
       if (m.re) x.re = { by: byId[m.re].by, text: byId[m.re].text };
       if (m.tags) x.tags = m.tags;
       if (m.urgent) x.urgent = true;
@@ -400,6 +402,12 @@ export function fmtSize(n) {
   return (b / 1048576).toFixed(1) + ' MB';
 }
 
+// "Document: Plan v2.docx (120 KB)", or "Documents: A.pdf and B.pdf", for the emails.
+export function docsLine(files) {
+  const list = (files || []).map(function (f) { return (f.name || 'Untitled file') + (fmtSize(f.size) ? ' (' + fmtSize(f.size) + ')' : ''); });
+  return (list.length === 1 ? 'Document: ' : 'Documents: ') + joinAnd(list);
+}
+
 const ACTIVITY_MAIL = {
   posts: { tag: 'board', path: '/board.html', button: 'Open the board' },
   statuses: { tag: 'roadmap', path: '/progress.html', button: 'Open the roadmap' },
@@ -433,7 +441,9 @@ export function composeActivity(kind, pending, ctx) {
     // The small line under a post: what it answers, and who it was for.
     const note = function (x) {
       const bits = [];
-      if (x.title) bits.push('Topic: ' + x.title + (/[.?!]$/.test(x.title) ? '' : '.'));
+      if (x.about) bits.push('About the file ' + x.about + '.');
+      else if (x.title) bits.push('Topic: ' + x.title + (/[.?!]$/.test(x.title) ? '' : '.'));
+      if (x.files && x.files.length) bits.push(docsLine(x.files) + '.');
       if (x.re) bits.push('In reply to ' + who2(x.re) + ': “' + clip(x.re.text, 90) + '”');
       if (x.urgent) bits.push('Sent to all three of us.');
       else if (tagged(x).length) bits.push('Tagged: ' + joinAnd(tagged(x)) + '.');
@@ -586,6 +596,9 @@ function isDay(d) { return /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !isNaN
 // The board: { items: { [stepId]: { status, by, at } }, messages: [post, post, ...] }
 // A post: { id, by, at, text } and, only when they apply:
 //   re      the id of the post that opened the topic this one replies in
+//   about   the file in Our Library this topic is about: { path, name }. Only on a post that
+//           opens a topic. That topic is the file's thread, and there is one per file
+//   files   documents posted with it: [{ path, name, size? }], each one a file in the Library
 //   tags    who it is for: founder keys, for example ['nate']
 //   urgent  true when it was sent to all three of us
 // Beside the posts, only once there is something to keep (see "topic titles" below):
@@ -614,6 +627,46 @@ export function stepIds(roadmap) {
     .map(function (x) { return x && x.id; }).filter(Boolean).map(String);
 }
 
+// A file in Our Library, as a post points at it: { path, name, size? }. path is where the
+// file is stored. name is how the Library shows it, and is always worked out from the path,
+// never taken on trust. null if the path is not one the Library could have made.
+export const MAX_POST_FILES = 5;     // documents on one post
+const MAX_FILE_PATH = 400;
+export function fileRef(x) {
+  const o = (typeof x === 'string') ? { path: x } : (x && typeof x === 'object' ? x : null);
+  if (!o || typeof o.path !== 'string') return null;
+  const path = o.path;
+  if (!path || path.length > MAX_FILE_PATH || /[\u0000-\u001F\u007F]/.test(path)) return null;
+  if (path.charAt(0) === '/' || /(^|\/)\.\.(\/|$)/.test(path)) return null;
+  const name = baseName(path);
+  if (!name) return null;
+  const ref = { path: path, name: name };
+  if (o.size != null && isFinite(Number(o.size)) && Number(o.size) >= 0) ref.size = Math.round(Number(o.size));
+  return ref;
+}
+// A list of them: bad ones and repeats dropped.
+export function fileRefs(list) {
+  const out = [], seen = {};
+  (Array.isArray(list) ? list : []).forEach(function (x) {
+    const r = fileRef(x);
+    if (r && !seen[r.path]) { seen[r.path] = 1; out.push(r); }
+  });
+  return out;
+}
+// Every Library path one post points at, so the endpoint can check the files are there.
+export function postPaths(post) {
+  const p = post || {};
+  return (p.about ? [p.about.path] : []).concat((p.files || []).map(function (f) { return f.path; }));
+}
+// Every path that was posted with some post on the board: { [path]: 1 }. The Library uses
+// it so that a document posted in a thread is announced once, by the post, and not a second
+// time as a new file.
+export function attachedPaths(board) {
+  const out = {};
+  postsOf(board).forEach(function (p) { (p.files || []).forEach(function (f) { out[f.path] = 1; }); });
+  return out;
+}
+
 const POST_ID = /^p[a-z0-9]{6,24}$/;
 export function isPostId(id) { return typeof id === 'string' && POST_ID.test(id); }
 export function newPostId(nowMs) { return 'p' + nowMs.toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, '0'); }
@@ -633,6 +686,10 @@ export function postsOf(board) {
     used[id] = 1;
     const p = { id: id, by: m.by, at: m.at, text: m.text };
     if (isPostId(m.re)) p.re = m.re;
+    const about = p.re ? null : fileRef(m.about);
+    if (about) p.about = { path: about.path, name: about.name };
+    const files = fileRefs(m.files).slice(0, MAX_POST_FILES);
+    if (files.length) p.files = files;
     const tags = (Array.isArray(m.tags) ? m.tags : []).filter(function (k) { return !!founderName(k); });
     if (tags.length) p.tags = tags;
     if (m.urgent === true) p.urgent = true;
@@ -641,10 +698,13 @@ export function postsOf(board) {
   const top = {};
   out.forEach(function (p) { if (!p.re) top[p.id] = 1; });
   out.forEach(function (p) { if (p.re && !top[p.re]) { delete p.re; top[p.id] = 1; } });
-  // A topic's title, once one has been written for it.
+  // A topic's title: the file's name when the topic is about a file, otherwise the one
+  // written for it, once there is one.
   const titles = (board && isMap(board.titles)) ? board.titles : {};
   out.forEach(function (p) {
-    const t = p.re ? null : titles[p.id];
+    if (p.re) return;
+    if (p.about) { p.title = p.about.name; return; }
+    const t = titles[p.id];
     if (t && typeof t.t === 'string' && t.t) p.title = t.t;
   });
   return out;
@@ -666,16 +726,28 @@ export function tagsFor(picked, text, by) {
 
 // Turns what the page sent into a post, or says exactly why it cannot. body.re is the id of
 // the post being answered, body.tags who it is for, body.urgent whether to email all three.
+// body.about is the Library file the post is about (it opens that file's thread, or joins
+// it), and body.files the documents posted with it. A post may be documents and no words.
 export function buildPost(body, nowMs) {
   const b = bodyOf(body);
-  const text = tidy(b.text);
+  const sent = Array.isArray(b.files) ? b.files : [];
+  if (sent.some(function (x) { return !fileRef(x); })) return { ok: false, status: 400, error: 'One of the documents could not be read. Take it off the post and add it again.' };
+  const files = fileRefs(sent);
+  if (files.length > MAX_POST_FILES) return { ok: false, status: 400, error: 'A post can carry ' + MAX_POST_FILES + ' documents. Put the rest in a reply.' };
+  let text = tidy(b.text);
+  if (!text && files.length) text = files.length === 1 ? 'Posted a document: ' + files[0].name : 'Posted ' + files.length + ' documents.';
   if (!text) return { ok: false, status: 400, error: 'Write your update first.' };
   if (text.length > MAX_TEXT) return { ok: false, status: 400, error: 'That is ' + text.length + ' characters. Keep a post under ' + MAX_TEXT + ', or split it into two.' };
   const post = { id: newPostId(nowMs), by: who(b.by), at: new Date(nowMs).toISOString(), text: text };
   if (b.re != null && b.re !== '') {
     if (!isPostId(b.re)) return { ok: false, status: 400, error: 'That post is not on the board. Reload the page and try again.' };
     post.re = b.re;
+  } else if (b.about != null && b.about !== '') {
+    const about = fileRef(b.about);
+    if (!about) return { ok: false, status: 400, error: 'That file is not in Our Library. Reload the page and try again.' };
+    post.about = { path: about.path, name: about.name };
   }
+  if (files.length) post.files = files;
   const tags = tagsFor(b.tags, text, post.by);
   if (tags.length) post.tags = tags;
   if (b.urgent === true) post.urgent = true;
@@ -692,6 +764,11 @@ export function addPost(board, post, nowMs) {
     const target = posts.find(function (p) { return p.id === post.re; });
     if (!target) return { missing: true };
     entry = Object.assign({}, post, { re: target.re || target.id });
+  } else if (post.about) {
+    // One thread per file. If the file already has one, this joins it as a reply, so two
+    // people commenting on a file at the same moment end up in the same thread.
+    const thread = posts.find(function (p) { return !p.re && p.about && p.about.path === post.about.path; });
+    if (thread) { entry = Object.assign({}, post, { re: thread.id }); delete entry.about; }
   }
   const dup = posts.find(function (p) { return p.by === entry.by && p.text === entry.text && (p.re || '') === (entry.re || '') && nowMs - ms(p.at) < DUPLICATE_MS; });
   if (dup) return { duplicate: dup };
@@ -958,7 +1035,7 @@ export function summarize(data, nowMs, opts) {
   const everyPost = postsOf(progress), postById = {};
   everyPost.forEach(function (p) { postById[p.id] = p; });
   const posts = everyPost
-    .map(function (p) { return Object.assign({}, p, { t: ms(p.at), topic: p.re || p.id, reBy: p.re ? (postById[p.re].by || 'someone') : '', topicTitle: postById[p.re || p.id].title || '' }); })
+    .map(function (p) { return Object.assign({}, p, { t: ms(p.at), topic: p.re || p.id, reBy: p.re ? (postById[p.re].by || 'someone') : '', topicTitle: postById[p.re || p.id].title || '', aboutFile: postById[p.re || p.id].about ? postById[p.re || p.id].about.name : '' }); })
     .filter(function (p) { return inWeek(p.t); })
     .sort(function (a, b) { return b.t - a.t; });
 
@@ -1090,8 +1167,9 @@ export function compose(data, nowMs, opts) {
   if (s.posts.length) {
     const shown = s.posts.slice(0, 8);
     body += section('On the board', shown.map(function (p) {
-      return block((p.topicTitle ? '<div style="' + P + 'font-size:12px;line-height:1.5;color:' + C.muted + ';margin-bottom:3px;">Topic: ' + esc(p.topicTitle) + '</div>' : '')
+      return block((p.aboutFile || p.topicTitle ? '<div style="' + P + 'font-size:12px;line-height:1.5;color:' + C.muted + ';margin-bottom:3px;">' + (p.aboutFile ? 'About the file ' + esc(p.aboutFile) : 'Topic: ' + esc(p.topicTitle)) + '</div>' : '')
         + '<div style="' + P + 'font-size:14px;line-height:1.55;color:' + C.ink + ';"><b style="font-weight:600;">' + esc(p.by || 'someone') + '</b> <span style="color:' + C.faint + ';">&middot; ' + (p.reBy ? 'replying to ' + esc(p.reBy) + ' &middot; ' : '') + esc(dayShort(p.t)) + '</span><br>' + esc(clip(p.text, 280)) + '</div>'
+        + (p.files && p.files.length ? '<div style="' + P + 'font-size:12px;line-height:1.5;color:' + C.muted + ';margin-top:4px;">' + esc(docsLine(p.files)) + '</div>' : '')
         + '<div style="' + P + 'font-size:12px;margin-top:5px;"><a href="' + SITE + '/board.html#' + esc(p.topic) + '" style="color:' + C.accent + ';text-decoration:none;">Open this topic</a></div>');
     }).join('') + more(s.posts.length - shown.length, 'the Message Board'));
   }
@@ -1166,7 +1244,8 @@ export function compose(data, nowMs, opts) {
   if (s.posts.length) {
     T.push('', 'ON THE BOARD');
     s.posts.slice(0, 8).forEach(function (p) {
-      T.push('- ' + (p.topicTitle ? '[' + p.topicTitle + '] ' : '') + (p.by || 'someone') + (p.reBy ? ', replying to ' + p.reBy : '') + ' (' + dayShort(p.t) + '): ' + clip(p.text, 280));
+      T.push('- ' + (p.aboutFile ? '[About the file ' + p.aboutFile + '] ' : p.topicTitle ? '[' + p.topicTitle + '] ' : '') + (p.by || 'someone') + (p.reBy ? ', replying to ' + p.reBy : '') + ' (' + dayShort(p.t) + '): ' + clip(p.text, 280));
+      if (p.files && p.files.length) T.push('  ' + docsLine(p.files));
       T.push('  Open this topic: ' + SITE + '/board.html#' + p.topic);
     });
     if (s.posts.length > 8) T.push('  + ' + (s.posts.length - 8) + ' more');

@@ -848,6 +848,70 @@ group('The board: topic titles');
   ok(esc.html.indexOf('Topic: Tom &amp; &lt;b&gt;Jerry&lt;/b&gt;') > 0 && esc.html.indexOf('<b>Jerry</b>') < 0, 'a title is escaped in the email like any other text');
 }
 
+// ---------------------------------------------------------------- files in posts
+group('The board: files in posts');
+{
+  const DECK = 'Beam Deck v2-ZyXwVuTsRqPoNmLkJiHgFeDc.pptx', PLAN = 'folder/Plan-AbCdEfGhIjKlMnOpQrStUvWx.docx';
+  eq(L.fileRef({ path: DECK, name: 'whatever the page said', size: 2202009.4 }), { path: DECK, name: 'Beam Deck v2.pptx', size: 2202009 }, 'a file reference keeps the path, works the name out itself and rounds the size');
+  eq(L.fileRef(PLAN), { path: PLAN, name: 'Plan.docx' }, 'a bare path is enough');
+  eq([L.fileRef(null), L.fileRef({}), L.fileRef({ path: '' }), L.fileRef({ path: '/etc/passwd' }), L.fileRef({ path: 'a/../b.pdf' }), L.fileRef({ path: 'a\nb.pdf' }), L.fileRef({ path: 'x'.repeat(401) }), L.fileRef({ path: 7 })],
+    [null, null, null, null, null, null, null, null], 'anything that is not a Library path is refused');
+  eq(L.fileRef({ path: DECK, size: -1 }), { path: DECK, name: 'Beam Deck v2.pptx' }, 'a size that makes no sense is dropped, not the file');
+  eq(L.fileRefs([{ path: DECK }, 'nope/../x', { path: DECK }, PLAN]).map((f) => f.name), ['Beam Deck v2.pptx', 'Plan.docx'], 'a list drops bad entries and repeats');
+
+  let r = L.buildPost({ by: 'Pat', text: ' New version attached ', files: [{ path: PLAN, size: 4000 }] }, NOW);
+  eq([r.ok, r.post.text, r.post.files, Object.keys(r.post).sort()], [true, 'New version attached', [{ path: PLAN, name: 'Plan.docx', size: 4000 }], ['at', 'by', 'files', 'id', 'text']], 'a post can carry a document');
+  r = L.buildPost({ by: 'Pat', text: '', files: [{ path: PLAN }] }, NOW);
+  eq([r.ok, r.post.text], [true, 'Posted a document: Plan.docx'], 'a document with no words is a post: the words are supplied');
+  r = L.buildPost({ by: 'Pat', text: '', files: [{ path: PLAN }, { path: DECK }] }, NOW);
+  eq(r.post.text, 'Posted 2 documents.', 'and for several documents');
+  r = L.buildPost({ by: 'Pat', text: 'x', files: [{ path: PLAN }, { path: '/bad' }] }, NOW);
+  ok(!r.ok && r.status === 400 && /could not be read/.test(r.error), 'one bad document refuses the whole post, so nothing is silently left off', r.error);
+  r = L.buildPost({ by: 'Pat', text: 'x', files: [1, 2, 3, 4, 5, 6].map((i) => ({ path: 'f' + i + '.pdf' })) }, NOW);
+  ok(!r.ok && /5 documents/.test(r.error), 'more than five documents on one post is refused, and says what to do', r.error);
+  eq(L.buildPost({ by: 'Pat', text: '', files: [] }, NOW).ok, false, 'no words and no documents is still an empty post');
+  eq(Object.keys(L.buildPost({ by: 'Pat', text: 'plain' }, NOW).post).sort(), ['at', 'by', 'id', 'text'], 'a post with no files is stored exactly as before');
+
+  r = L.buildPost({ by: 'Nate', text: 'Slide 4 is out of date', about: { path: DECK, name: 'lies.exe' } }, NOW);
+  eq([r.ok, r.post.about], [true, { path: DECK, name: 'Beam Deck v2.pptx' }], 'a comment on a file records which file');
+  ok(!L.buildPost({ by: 'Nate', text: 'x', about: { path: '../x' } }, NOW).ok, 'a comment on something that is not a Library file is refused');
+  const top = r.post;
+  let b = L.addPost({ items: {}, messages: [] }, top, NOW).board;
+  eq([L.postsOf(b)[0].title, L.pagePosts(b)[0].untitled, L.needTitles(b, NOW).length], ['Beam Deck v2.pptx', undefined, 0], 'the thread is titled with the file\'s name, and the AI is never asked');
+  const second = L.buildPost({ by: 'Pat', text: 'Also slide 6', about: { path: DECK } }, NOW + 1000).post;
+  let a = L.addPost(b, second, NOW + 1000);
+  eq([a.post.re, a.post.about, L.postsOf(a.board).filter((p) => !p.re).length], [top.id, undefined, 1], 'a second comment on the same file joins its thread: one thread per file');
+  b = a.board;
+  a = L.addPost(b, L.buildPost({ by: 'Mike', text: 'Different file', about: { path: PLAN } }, NOW + 2000).post, NOW + 2000);
+  eq(L.postsOf(a.board).filter((p) => !p.re).length, 2, 'a different file gets its own thread');
+  r = L.buildPost({ by: 'Pat', text: 'reply', re: top.id, about: { path: PLAN } }, NOW);
+  eq(r.post.about, undefined, 'a reply is never "about" a file: it belongs to the thread it answers');
+  const withDoc = L.buildPost({ by: 'Pat', text: 'Here is v2', re: top.id, files: [{ path: PLAN, size: 4000 }] }, NOW + 3000).post;
+  b = L.addPost(b, withDoc, NOW + 3000).board;
+  eq([L.postPaths(top), L.postPaths(withDoc), L.postPaths({ text: 'x' }), L.attachedPaths(b)], [[DECK], [PLAN], [], { [PLAN]: 1 }], 'the paths a post points at, and every document posted on the board');
+  const stored = L.postsOf({ messages: [{ by: 'x', at: ago(1), text: 't', files: [{ path: '/bad' }, { path: PLAN, name: 'old name' }], about: { path: '/bad' } }] })[0];
+  eq([stored.files, stored.about], [[{ path: PLAN, name: 'Plan.docx' }], undefined], 'whatever is stored, only real Library references are ever shown');
+  const titled = L.saveTitles(L.boardOf(b), { [top.id]: 'An AI title' }, ago(0));
+  eq(L.postsOf(titled || b)[0].title, 'Beam Deck v2.pptx', 'a file\'s thread keeps the file\'s name whatever else is stored');
+
+  // The emails say which file, and which documents.
+  const items = L.activityItems.posts(b);
+  eq([items[0].about, items[2].about, items[2].files, items[0].files], ['Beam Deck v2.pptx', 'Beam Deck v2.pptx', [{ name: 'Plan.docx', size: 4000 }], undefined], 'an alert item knows which file its thread is about and what came with the post');
+  const m = L.composeActivity('posts', [items[2]]);
+  ok(/About the file Beam Deck v2\.pptx\./.test(m.text) && /Document: Plan\.docx \(4 KB\)\./.test(m.text) && m.text.indexOf('Topic:') < 0, 'the alert says which file and names the document', m.text);
+  ok(m.html.indexOf('/board.html#' + top.id) > 0, 'and its button opens the file\'s thread');
+  eq(L.docsLine([{ name: 'A.pdf' }, { name: 'B.pdf', size: 2048 }]), 'Documents: A.pdf and B.pdf (2 KB)', 'several documents read as one line');
+  eq(L.nudgeItems(L.addPost(b, L.buildPost({ by: 'Pat', text: '@Nate see v2', re: top.id, files: [{ path: DECK }] }, NOW + 4000).post, NOW + 4000).board, 'nate').length, 1, 'tagging someone on a post with a document still emails them');
+  const stamped = { items: {}, messages: b.messages.map((p, i) => Object.assign({}, p, { at: new Date(NOW - 3600000 + i * 1000).toISOString() })) };
+  const data = { progress: stamped, roadmap: { now: [], next: [] }, meetings: { meetings: [] }, files: [], whatsnew: { entries: [] }, open: [], closed: { closed: [] } };
+  for (const daily of [true, false]) {
+    const e = L.compose(data, NOW, { daily: daily }), name = daily ? 'the daily email' : 'the weekly email';
+    ok(e.text.indexOf('- [About the file Beam Deck v2.pptx] Nate (') > 0 && e.text.indexOf('  Document: Plan.docx (4 KB)') > 0, name + ': a post in a file\'s thread says which file, and lists its documents', e.text);
+    ok(e.html.indexOf('About the file Beam Deck v2.pptx</div>') > 0 && e.html.indexOf('Document: Plan.docx (4 KB)</div>') > 0, name + ': and the designed version says the same');
+    ok(!/undefined|NaN/.test(e.html + e.text) && !/background\s*:/.test(e.html) && (e.html.match(/<div/g) || []).length === (e.html.match(/<\/div>/g) || []).length, name + ': still clean and well-formed');
+  }
+}
+
 // ---------------------------------------------------------------- the meeting log
 group('The meeting log');
 {
