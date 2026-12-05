@@ -5,7 +5,7 @@
 //
 // Browsers can read the queue and add to it. They cannot edit or remove anything:
 // a suggestion leaves the queue on its own once the deployed whatsnew.json marks it
-// built or declined (see reconcileSuggestions in _lib/store.js). Every write goes
+// built, declined or moved to the board (see reconcileSuggestions in _lib/store.js). Every write goes
 // through a versioned read-change-write, so two people sending at the same moment
 // both land.
 //

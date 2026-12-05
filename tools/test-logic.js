@@ -74,12 +74,16 @@ group('Auto-clean: which suggestions are finished');
       { id: 'b', at: ago(2), title: 'No resolves field' },
       { id: 'c', title: 'No date, so not a real entry', resolves: ['fnodate001'] },
     ],
-    declined: ['fdeclined01', 'fboth00001', 'not-an-id', 42, null],
+    declined: ['fdeclined01', 'fboth00001', 'fmovdecl01', 'not-an-id', 42, null],
+    moved: ['fmoved0001', 'fboth00001', 'fmovdecl01', 'not-an-id', 7, null],
   };
   const m = L.closedMap(cl);
   eq(m.fbuilt0001, 'built', 'named in an entry\'s resolves -> built');
   eq(m.fdeclined01, 'declined', 'listed under declined -> declined');
   eq(m.fboth00001, 'built', 'in both -> built wins');
+  eq(m.fmoved0001, 'moved', 'listed under moved -> moved');
+  eq(m.fmovdecl01, 'moved', 'under declined and moved -> moved, so a moved message is never reported as passed on');
+  eq(Object.keys(L.closedMap({ entries: [], moved: 'oops' })).length, 0, 'a malformed moved list closes nothing');
   ok(!('not-an-id' in m) && !('42' in m) && !('null' in m), 'things that are not suggestion ids are ignored');
   ok(!('fnodate001' in m), 'an entry with no date is not live, so it closes nothing');
   eq(Object.keys(L.closedMap(null)).length, 0, 'no changelog -> nothing is closed');
@@ -183,7 +187,7 @@ const busy = {
 };
 {
   const c = L.compose(busy, NOW);
-  eq(c.counts, { meetings: 2, files: 2, posts: 2, roadmapUpdates: 1, features: 1, suggested: 0, openSuggestions: 2, built: 1, declined: 1, quiet: false }, 'counts are right, and only this week\'s items are counted');
+  eq(c.counts, { meetings: 2, files: 2, posts: 2, roadmapUpdates: 1, features: 1, suggested: 0, openSuggestions: 2, built: 1, declined: 1, movedToBoard: 0, quiet: false }, 'counts are right, and only this week\'s items are counted');
   eq(c.subject, 'Beam · our week in the hub (Nov 23 – Nov 29)', 'subject names the week in Mountain dates');
   const h = c.html;
   ok(!/undefined|NaN|\[object Object\]|null/.test(h), 'no "undefined", "NaN", "null" or "[object Object]" anywhere in the email');
@@ -268,6 +272,19 @@ group('Test data stays out of the email');
   eq([c.counts.openSuggestions, c.counts.built, c.counts.declined], [3, 1, 1], 'the preview can count test data on request, to check the pipeline end to end');
   c = L.compose(Object.assign({}, d, { open: [{ id: 'ftest00002', by: 'Claude (testing)' }], closed: { closed: [{ id: 'ftest00001', by: 'x', outcome: 'declined', closedAt: ago(1), test: true }] }, whatsnew: { entries: [] }, meetings: null, files: [], progress: null }), NOW);
   ok(c.counts.quiet && c.html.indexOf('>Suggestions<') < 0, 'a week with nothing but test activity is still a quiet week');
+}
+
+group('A message moved to the board is not a suggestion passed on');
+{
+  const d = Object.assign({}, busy, { closed: { closed: [{ id: 'fmoved0001', by: 'Pat', outcome: 'moved', closedAt: ago(1) }, { id: 'fmoved0002', by: 'Pat', outcome: 'moved', closedAt: ago(1) }, { id: 'fmoved0003', by: 'Pat', outcome: 'moved', closedAt: ago(30) }] } });
+  let c = L.compose(d, NOW);
+  eq([c.counts.built, c.counts.declined, c.counts.movedToBoard], [0, 0, 2], 'it is counted by itself, and only for this week');
+  ok(c.html.indexOf('2 suggestions open in the queue on Our RoadMap and 2 moved to the Message Board.') > 0 && c.html.indexOf('passed on') < 0, 'the email says where they went, and does not say passed on');
+  ok(c.text.indexOf('2 suggestions open in the queue on Our RoadMap and 2 moved to the Message Board.') > 0, 'the plain-text email says the same');
+  c = L.compose(Object.assign({}, d, { open: [], whatsnew: { entries: [] }, meetings: null, files: [], progress: null }), NOW);
+  ok(!c.counts.quiet && c.html.indexOf('2 moved to the Message Board.') > 0, 'a week with nothing else in it still says so');
+  c = L.compose(Object.assign({}, d, { closed: { closed: [{ id: 'ftest00009', by: 'Claude (testing)', outcome: 'moved', closedAt: ago(1), test: true }] } }), NOW);
+  eq(c.counts.movedToBoard, 0, 'test data is left out, as everywhere else');
 }
 
 // ---------------------------------------------------------------- suggestion alerts
@@ -533,7 +550,7 @@ group('The daily email: what it says');
   };
   let c = L.compose(day, TUE, { daily: true });
   eq(c.subject, 'Beam · what changed in the hub on Tue, Dec 1', 'the subject names the day');
-  eq(c.counts, { meetings: 0, files: 1, posts: 1, roadmapUpdates: 0, features: 1, suggested: 1, openSuggestions: 2, built: 0, declined: 0, quiet: false }, 'it counts only that day\'s activity');
+  eq(c.counts, { meetings: 0, files: 1, posts: 1, roadmapUpdates: 0, features: 1, suggested: 1, openSuggestions: 2, built: 0, declined: 0, movedToBoard: 0, quiet: false }, 'it counts only that day\'s activity');
   const h = c.html;
   ok(h.indexOf('What changed in the hub') > 0 && h.indexOf('Tuesday, Dec 1') > 0 && h.indexOf('The hub &middot; daily') > 0, 'it is headed as the daily email for that day');
   ok(h.indexOf('On Tuesday: 1 file added to the Library, 1 post on the board, 1 new thing in the hub and 1 suggestion sent.') > 0, 'the opening line sums the day up');

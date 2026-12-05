@@ -4,7 +4,7 @@
       "id": "suggest-strip",
       "at": "2026-12-05T20:12:00Z",
       "title": "Suggest a change looks like its own thing",
-      "what": "Suggest a change is now a dark strip at the bottom of every page, and it stays closed until you click it. It used to look like the box for posting on the Message Board, and messages meant for each other were ending up in it. It is only for asking Mike to change the hub.",
+      "what": "Suggest a change is now a dark strip at the bottom of every page, and it stays closed until you click it. It used to look like the box for posting on the Message Board, and messages meant for each other were ending up in it. It is only for asking Mike to change the hub. The two messages that had ended up in it are now on the Message Board.",
       "suggestedBy": "Mike",
       "resolves": []
     },
@@ -117,5 +117,6 @@
       "resolves": []
     }
   ],
-  "declined": []
+  "declined": [],
+  "moved": ["fmx8i7eyz3hokni", "fmx8ig49o5lkktp"]
 }

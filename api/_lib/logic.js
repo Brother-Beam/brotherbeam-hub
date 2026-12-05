@@ -106,12 +106,16 @@ export function entriesOf(changelog) {
     .sort(function (a, b) { return b.t - a.t; });
 }
 
-// Which suggestions are finished, and how: { id: 'built' | 'declined' }.
+// Which suggestions are finished, and how: { id: 'built' | 'declined' | 'moved' }.
 // Built = named in a What's-new entry's "resolves". Declined = listed under "declined".
+// Moved = listed under "moved": it was a message for the others, not a change to the hub,
+// and it has been posted on the Message Board for whoever sent it. It is kept apart from
+// declined so that no email tells someone their message was "passed on".
 export function closedMap(changelog) {
   const map = {};
-  const declined = (changelog && Array.isArray(changelog.declined)) ? changelog.declined : [];
-  declined.forEach(function (id) { if (isSuggestionId(id)) map[id] = 'declined'; });
+  const listed = function (key) { return (changelog && Array.isArray(changelog[key])) ? changelog[key] : []; };
+  listed('declined').forEach(function (id) { if (isSuggestionId(id)) map[id] = 'declined'; });
+  listed('moved').forEach(function (id) { if (isSuggestionId(id)) map[id] = 'moved'; });
   entriesOf(changelog).forEach(function (e) { e.resolves.forEach(function (id) { if (isSuggestionId(id)) map[id] = 'built'; }); });
   return map;
 }
@@ -1064,12 +1068,13 @@ export function summarize(data, nowMs, opts) {
   const closedWeek = closedLog.filter(function (c) { return inWeek(ms(c.closedAt)) && real(c); });
   const built = closedWeek.filter(function (c) { return c.outcome === 'built'; }).length;
   const declined = closedWeek.filter(function (c) { return c.outcome === 'declined'; }).length;
+  const toBoard = closedWeek.filter(function (c) { return c.outcome === 'moved'; }).length;
   const moves = steps.filter(function (s) { return s.moved; }).length;
 
   return {
     from: from, to: nowMs, steps: steps, meetings: meetings, posts: posts, files: files, filesKnown: filesKnown, totalFiles: allFiles.length,
-    features: features, open: open.length, suggested: suggested, built: built, declined: declined, moves: moves, days: days,
-    quiet: !(meetings.length || posts.length || files.length || features.length || moves || built || declined || suggested.length),
+    features: features, open: open.length, suggested: suggested, built: built, declined: declined, toBoard: toBoard, moves: moves, days: days,
+    quiet: !(meetings.length || posts.length || files.length || features.length || moves || built || declined || toBoard || suggested.length),
   };
 }
 
@@ -1195,6 +1200,7 @@ export function compose(data, nowMs, opts) {
   if (s.open) sug.push(plural(s.open, 'suggestion') + ' open in the queue on Our RoadMap');
   if (s.built) sug.push(s.built + (daily ? ' built today' : ' built this week'));
   if (s.declined) sug.push(s.declined + ' passed on');
+  if (s.toBoard) sug.push(s.toBoard + ' moved to the Message Board');
   const sent = s.suggested.slice(-6);          // the newest few that came in during this stretch
   const sentFrom = function (f) { return Object.prototype.hasOwnProperty.call(PAGE_NAMES, f.page) ? PAGE_NAMES[f.page] : 'The hub'; };
   if (sug.length || sent.length) {
@@ -1275,6 +1281,6 @@ export function compose(data, nowMs, opts) {
 
   return {
     subject: subject, html: html, text: T.join('\n'),
-    counts: { meetings: s.meetings.length, files: s.filesKnown ? s.files.length : null, posts: s.posts.length, roadmapUpdates: s.moves, features: s.features.length, suggested: s.suggested.length, openSuggestions: s.open, built: s.built, declined: s.declined, quiet: s.quiet },
+    counts: { meetings: s.meetings.length, files: s.filesKnown ? s.files.length : null, posts: s.posts.length, roadmapUpdates: s.moves, features: s.features.length, suggested: s.suggested.length, openSuggestions: s.open, built: s.built, declined: s.declined, movedToBoard: s.toBoard, quiet: s.quiet },
   };
 }

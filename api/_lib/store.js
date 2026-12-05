@@ -61,7 +61,8 @@ export async function loadSiteJson(name) {
 }
 
 // Auto-clean. A suggestion is finished when the deployed whatsnew.json says so: named in
-// an entry's "resolves" (built) or listed under "declined" (passed on). This removes every
+// an entry's "resolves" (built), or listed under "declined" (passed on) or "moved" (it was
+// a message, now on the Message Board). This removes every
 // finished suggestion from the queue and returns what is still open. Nobody tidies by
 // hand; it runs whenever the queue is read and before each weekly email.
 // If the changelog cannot be read, nothing is removed.
@@ -81,7 +82,7 @@ export async function reconcileSuggestions() {
     value = (await kvGet('beam-feedback')).value;
   }
   if (removed.length) {
-    // Keep a tally for the weekly email: who, when, built or passed on. Never the text.
+    // Keep a tally for the emails: who, when, and built, passed on or moved. Never the text.
     const records = closedRecords(removed, closed, new Date().toISOString());
     try {
       await kvUpdate('beam-feedback-closed', function (v) {

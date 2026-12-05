@@ -164,6 +164,16 @@ group('Auto-clean');
   ok(after.indexOf(third) < 0 && after.length === 23, 'and the finished one is still cleared (exactly once)');
   eq(db['beam-feedback-closed'].value.closed.filter((x) => x.id === third).length, 1, 'two clean-ups at once tally it once, not twice');
 
+  // A note that was really a message for the others: listed under "moved", it is cleared
+  // like a finished one and tallied as moved.
+  const stray = L.buildSuggestion({ text: '@Mike a message for the others, not a change to the hub', by: 'Pat' }, Date.now()).entry;
+  await S.kvUpdate('beam-feedback', (v) => ({ feedback: L.listOf(v).concat([stray]) }));
+  files['whatsnew.json'] = JSON.stringify({ entries: [], declined: [builtId, declinedId, third], moved: [stray.id] });
+  r = await S.reconcileSuggestions();
+  ok(r.removed.length === 1 && r.removed[0].id === stray.id && L.listOf(db['beam-feedback'].value).length === 23, 'a note listed under "moved" is cleared from the queue');
+  eq(db['beam-feedback-closed'].value.closed.filter((x) => x.id === stray.id).map((x) => x.outcome), ['moved'], 'and the tally says moved, not passed on');
+  ok(JSON.stringify(db['beam-feedback-closed']).indexOf('a message for the others') < 0, 'its words are not kept in the tally either');
+
   // The changelog cannot be read: do nothing rather than guess.
   const n = L.listOf(db['beam-feedback'].value).length;
   files = {}; siteUp = false;
