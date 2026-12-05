@@ -1,7 +1,8 @@
 /* Beam hub: the one script every page loads.
  *
- *   1. "Suggest a change"  the box at the bottom of every page. Sends to /api/feedback,
- *                          which adds it to the queue shown on Our RoadMap.
+ *   1. "Suggest a change"  the dark strip at the foot of every page, closed until its
+ *                          button is clicked. Sends to /api/feedback, which adds it to
+ *                          the queue shown on Our RoadMap.
  *   2. "What's new"        reads whatsnew.json. On the Guide it fills the What's new list;
  *                          on every other page it puts a dot next to Guide in the menu
  *                          when there is something this device has not seen yet.
@@ -30,49 +31,90 @@
   }
   function day(t) { try { return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); } catch (e) { return ''; } }
 
+  // Suggest a change is drawn so it cannot be taken for a place to talk. Every other box in
+  // the hub that you type in is a white card on the page (a post, a reply, a comment on a
+  // file). This one is a dark strip across the foot of the page, in the colour of the
+  // suggestions queue on Our RoadMap (ochre), and it is closed until its button is clicked.
+  // Two notes meant for the Message Board were sent from it while it looked like a post box.
+  // TONE is ochre made light enough to read on the dark strip.
+  var TONE = '#E3AC52';
+  // The first rule is for a page shorter than the window: whatever is left below the strip
+  // is the strip's own colour, so it never sits in the middle of the page with paper under it.
   var CSS = ''
-    + '.fbk-wrap{max-width:760px;margin:0 auto;padding:0 max(18px,env(safe-area-inset-right,0px)) 56px max(18px,env(safe-area-inset-left,0px));font-family:var(--font,sans-serif);}'
-    + '.fbk{background:var(--surface,#fff);border:1px solid var(--line,#DDE3E9);border-top:3px solid var(--accent,#1F5EFF);border-radius:8px;box-shadow:var(--shadow,0 10px 30px -18px rgba(20,27,34,.3));padding:18px 20px;}'
-    + '.fbk-lab{font-size:10px;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:var(--faint,#98A4B0);margin:0 0 4px;}'
-    + '.fbk-hint{font-size:12.5px;line-height:1.55;color:var(--muted,#5A6775);margin:0 0 13px;}'
-    + '.fbk a{color:var(--accent,#1F5EFF);text-decoration:none;}'
+    + 'html{background:var(--ink,#141B22);}'
+    + '.fbk-wrap{background:var(--ink,#141B22);border-top:3px solid var(--ochre,#B7791F);color:rgba(255,255,255,.66);font-family:var(--font,sans-serif);color-scheme:dark;}'
+    + '.fbk{max-width:760px;margin:0 auto;padding:22px max(18px,env(safe-area-inset-right,0px)) calc(26px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));}'
+    + '.fbk-head{display:flex;align-items:center;gap:14px 26px;flex-wrap:wrap;}'
+    + '.fbk-say{flex:1 1 320px;min-width:0;}'
+    + '.fbk-lab{font-size:10px;font-weight:500;letter-spacing:.22em;text-transform:uppercase;color:' + TONE + ';margin:0 0 5px;}'
+    + '.fbk-q{font-size:15.5px;line-height:1.4;color:#fff;margin:0;}'
+    + '.fbk-hint{font-size:12.5px;line-height:1.55;margin:5px 0 0;}'
+    + '.fbk-hint b{font-weight:500;color:#fff;}'
+    + '.fbk a{color:' + TONE + ';text-decoration:underline;text-underline-offset:2px;white-space:nowrap;}'
+    + '.fbk-open{font:inherit;font-weight:500;letter-spacing:.12em;text-transform:uppercase;font-size:12px;white-space:nowrap;color:' + TONE + ';background:transparent;border:1px solid ' + TONE + ';border-radius:999px;padding:10px 22px;cursor:pointer;}'
+    + '.fbk-open:hover{background:' + TONE + ';color:var(--ink,#141B22);}'
+    + '.fbk-open:focus-visible,.fbk-go:focus-visible{outline:2px solid #fff;outline-offset:2px;}'
+    + '.fbk-form{margin-top:18px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);}'
+    + '.fbk-form[hidden]{display:none;}'
     + '.fbk-row{display:flex;gap:10px;align-items:center;margin-bottom:11px;}'
-    + '.fbk-name{font:inherit;font-size:13px;padding:8px 11px;border:1px solid var(--line,#DDE3E9);border-radius:6px;width:150px;background:var(--surface,#fff);color:var(--ink,#141B22);}'
-    + '.fbk-as{font-size:12px;color:var(--faint,#98A4B0);}'
-    + '.fbk-text{display:block;font:inherit;font-size:14px;line-height:1.5;padding:10px 12px;border:1px solid var(--line,#DDE3E9);border-radius:6px;min-height:76px;resize:vertical;width:100%;background:var(--surface,#fff);color:var(--ink,#141B22);}'
-    + '.fbk-name:focus,.fbk-text:focus{outline:2px solid var(--accent,#1F5EFF);outline-offset:1px;border-color:transparent;}'
+    + '.fbk-name,.fbk-text{font:inherit;color:#fff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22);border-radius:6px;}'
+    + '.fbk-name{font-size:13px;padding:8px 11px;width:150px;}'
+    + '.fbk-text{display:block;font-size:14px;line-height:1.5;padding:10px 12px;min-height:84px;resize:vertical;width:100%;}'
+    + '.fbk-name::placeholder,.fbk-text::placeholder{color:rgba(255,255,255,.5);}'
+    + '.fbk-name:focus,.fbk-text:focus{outline:2px solid ' + TONE + ';outline-offset:1px;border-color:transparent;}'
+    + '.fbk-as{font-size:12px;color:rgba(255,255,255,.5);}'
     + '.fbk-foot{display:flex;align-items:center;gap:14px;margin-top:12px;}'
-    + '.fbk-go{font:inherit;font-weight:500;letter-spacing:.12em;text-transform:uppercase;font-size:12px;background:var(--ink,#141B22);color:#fff;border:0;border-radius:999px;padding:11px 26px;cursor:pointer;}'
+    + '.fbk-go{font:inherit;font-weight:500;letter-spacing:.12em;text-transform:uppercase;font-size:12px;background:' + TONE + ';color:var(--ink,#141B22);border:0;border-radius:999px;padding:11px 26px;cursor:pointer;}'
     + '.fbk-go[disabled]{opacity:.55;cursor:default;}'
-    + '.fbk-count{font-size:11px;color:var(--faint,#98A4B0);}'
-    + '.fbk-count.near{color:var(--warn,#B3382C);}'
-    + '.fbk-stat{font-size:12.5px;line-height:1.5;color:var(--good,#0FA37F);margin:10px 0 0;min-height:18px;}'
-    + '.fbk-stat.err{color:var(--warn,#B3382C);}'
+    + '.fbk-count{font-size:11px;color:rgba(255,255,255,.5);}'
+    + '.fbk-count.near{color:#FF9C8F;}'
+    + '.fbk-stat{font-size:12.5px;line-height:1.5;color:#6FE0C2;margin:10px 0 0;min-height:18px;}'
+    + '.fbk-stat.err{color:#FF9C8F;}'
     + '.nav a .hub-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-left:6px;vertical-align:middle;background:var(--neon,#2DE2E6);box-shadow:0 0 6px var(--neon,#2DE2E6),0 0 12px var(--neon,#2DE2E6);}';
 
   // ------------------------------------------------------------ Suggest a change
   function suggestBox() {
     if (document.getElementById('fbk-go')) return;
     var here = pageId();
+    // Where talking belongs instead, said for the page you are on.
+    var talk = here === 'board' ? 'To talk to each other, post above.'
+      : here === 'documents' ? 'To talk about a file, use <b>Comment</b> under it.'
+      : 'To talk to each other, use the <a href="board.html">Message Board</a>.';
     var sec = document.createElement('section');
     sec.className = 'fbk-wrap';
-    sec.setAttribute('aria-label', 'Suggest a change');
+    sec.setAttribute('aria-label', 'Suggest a change to the hub');
     sec.innerHTML = '<div class="fbk">'
-      + '<p class="fbk-lab">Suggest a change</p>'
-      + '<p class="fbk-hint">See something off, or want something added or changed? Write it here and send. It goes into the queue on '
-      + (here === 'progress' ? 'this page' : '<a href="progress.html">Our RoadMap</a>')
-      + ', where all three of us can see it, and Mike makes the change. It clears itself from the queue once it is done.</p>'
+      + '<div class="fbk-head"><div class="fbk-say">'
+      + '<p class="fbk-lab">The hub itself</p>'
+      + '<p class="fbk-q">Want something on this site changed or added?</p>'
+      + '<p class="fbk-hint">This goes to Mike as a request to change the hub. ' + talk + '</p>'
+      + '</div><button class="fbk-open" id="fbk-open" type="button" aria-expanded="false" aria-controls="fbk-form">Suggest a change</button></div>'
+      + '<div class="fbk-form" id="fbk-form" hidden>'
       + '<div class="fbk-row"><input class="fbk-name" id="fbk-name" maxlength="40" placeholder="your name" autocomplete="given-name" aria-label="Your name" /><span class="fbk-as">sending as</span></div>'
-      + '<textarea class="fbk-text" id="fbk-text" maxlength="' + MAX_TEXT + '" placeholder="e.g. On the Vision page, change the tagline to&hellip;" aria-label="What should change"></textarea>'
+      + '<textarea class="fbk-text" id="fbk-text" maxlength="' + MAX_TEXT + '" placeholder="e.g. On the Vision page, change the tagline to&hellip;" aria-label="What should change in the hub"></textarea>'
       + '<div class="fbk-foot"><button class="fbk-go" id="fbk-go" type="button">Send</button><span class="fbk-count" id="fbk-count"></span></div>'
       + '<p class="fbk-stat" id="fbk-stat" role="status" aria-live="polite"></p>'
-      + '</div>';
+      + '</div></div>';
     document.body.appendChild(sec);
 
     var nameEl = document.getElementById('fbk-name'), textEl = document.getElementById('fbk-text');
     var btn = document.getElementById('fbk-go'), stat = document.getElementById('fbk-stat'), countEl = document.getElementById('fbk-count');
+    var openBtn = document.getElementById('fbk-open'), form = document.getElementById('fbk-form');
     nameEl.value = get(NAME_KEY) || '';
     nameEl.addEventListener('change', function () { var v = nameEl.value.trim(); if (v) set(NAME_KEY, v); });
+
+    // Closed until asked for. Closing only hides it: what was typed is still there when it
+    // is opened again.
+    openBtn.addEventListener('click', function () {
+      var open = form.hidden;
+      form.hidden = !open;
+      openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      openBtn.textContent = open ? 'Close' : 'Suggest a change';
+      if (!open) return;
+      if (!nameEl.value.trim()) nameEl.value = get(NAME_KEY) || '';      // typed on this page since it loaded
+      (nameEl.value.trim() ? textEl : nameEl).focus({ preventScroll: true });
+      try { sec.scrollIntoView({ block: 'end', behavior: 'smooth' }); } catch (e) { sec.scrollIntoView(false); }
+    });
 
     function say(html, isErr) { stat.className = 'fbk-stat' + (isErr ? ' err' : ''); stat.innerHTML = html; }
     function count() {
@@ -96,7 +138,7 @@
           btn.disabled = false;
           if (!res.ok) { say(esc(res.j.error || ('Could not send (error ' + res.status + ').')) + ' Your text is still here.', true); return; }
           textEl.value = ''; count();
-          say('Sent. Mike gets an email about it, and it is in the queue ' + (here === 'progress' ? 'above' : 'on <a href="progress.html">Our RoadMap</a>') + '. It clears itself once it is built or we decide to pass.');
+          say('Sent. Mike gets an email about it, and it is in the queue ' + (here === 'progress' ? 'above' : 'on <a href="progress.html">Our RoadMap</a>') + ', where all three of us can see it. It clears itself once it is built or we decide to pass.');
           try { window.dispatchEvent(new CustomEvent('hub:suggestion', { detail: res.j.entry || null })); } catch (e) { /* old browser: the queue refreshes on its own */ }
         })
         .catch(function () { btn.disabled = false; say('Could not send. Your text is still here; check your connection and try again.', true); });

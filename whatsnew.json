@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "id": "suggest-strip",
+      "at": "2026-12-05T20:12:00Z",
+      "title": "Suggest a change looks like its own thing",
+      "what": "Suggest a change is now a dark strip at the bottom of every page, and it stays closed until you click it. It used to look like the box for posting on the Message Board, and messages meant for each other were ending up in it. It is only for asking Mike to change the hub.",
+      "suggestedBy": "Mike",
+      "resolves": []
+    },
+    {
       "id": "file-threads",
       "at": "2026-12-05T18:33:00Z",
       "title": "Comment on a file, and post a document in a thread",
