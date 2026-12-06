@@ -219,6 +219,8 @@
     href: function (path, name) { return '/api/blob-get?pw=' + encodeURIComponent(LIB_PW) + '&path=' + encodeURIComponent(path) + '&name=' + encodeURIComponent(name || libName(path)); },
     // The address of a file's row in Our Library (the page asks for the password if it has to).
     page: function (path) { return 'documents.html#f=' + encodeURIComponent(path); },
+    // The address that opens a file in Our Library's viewer (likewise).
+    view: function (path) { return 'documents.html#view=' + encodeURIComponent(path); },
     // Adds one file. onProgress is called with a whole number from 0 to 100. Resolves with
     // { path, name, size, url }; rejects with an Error whose message a person can read.
     upload: function (file, onProgress) {

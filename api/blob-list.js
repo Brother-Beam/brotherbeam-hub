@@ -21,24 +21,28 @@ import { alertActivity } from './_lib/alerts.js';
 
 // The two boards as stored (the real one and the sandbox). One that cannot be read just now
 // is null, and leaves nothing out of the alert.
-function boards() {
-  return Promise.all(['beam-progress', 'beam-progress-sandbox'].map(async function (key) {
+function stored(keys) {
+  return Promise.all(keys.map(async function (key) {
     try { return (await kvGet(key)).value; } catch (e) { return null; }
   }));
 }
+function boards() { return stored(['beam-progress', 'beam-progress-sandbox']); }
+// The two meeting logs, the same way: a document kept with a meeting is announced by the
+// email about the meeting.
+function logs() { return stored(['beam-meetings', 'beam-meetings-sandbox']); }
 
 export const config = { maxDuration: 30 };
 
 export default async function handler(req, res) {
   if (String((req.query && req.query.pw) || '').toLowerCase() !== 'scooter') { res.status(401).json({ error: 'unauthorized' }); return; }
   try {
-    const got = await Promise.all([list(), boards()]);
+    const got = await Promise.all([list(), boards(), logs()]);
     const blobs = got[0].blobs;
     const files = blobs
       .map(function (b) { return { url: b.url, downloadUrl: b.downloadUrl, pathname: b.pathname, size: b.size, uploadedAt: b.uploadedAt, view: viewKind(b.pathname) }; })
       .sort(function (a, b) { return new Date(b.uploadedAt) - new Date(a.uploadedAt); });
     const by = String((req.headers && req.headers['x-hub-by']) || '').slice(0, 40);
-    await alertActivity('files', activityItems.files(notPosted(blobs, got[1]), by));     // never throws; cannot break the listing
+    await alertActivity('files', activityItems.files(notPosted(blobs, got[1], got[2]), by));     // never throws; cannot break the listing
     res.status(200).json({ files: files });
   } catch (error) {
     res.status(500).json({ error: (error && error.message) || 'list error' });

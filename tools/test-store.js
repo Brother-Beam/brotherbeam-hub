@@ -990,6 +990,83 @@ group('Files in posts, end to end');
   box.sent = [];
 }
 
+group('A meeting keeps its document, end to end');
+{
+  const meetings = await loadHandler('meetings'), bloblist = await loadHandler('blob-list'), outbox = await loadHandler('outbox');
+  const put = (key, value) => { db[key] = { value: value, version: ((db[key] || {}).version || 0) + 1 }; };
+  const TR = 'Call transcript-AbCdEfGhIjKlMnOpQrStUvWx.docx', OLD = 'Old-ZyXwVuTsRqPoNmLkJiHgFeDc.pdf', TRIAL = 'Trial notes-MnBvCxZlKjHgFdSaPoIuYtRe.txt', PW = { pw: 'scooter' };
+  const kept = [{ path: TR, name: 'Call transcript.docx', size: 16145 }];
+  box.ready = true; box.fail = false; box.sent = [];
+  put('beam-meetings', { meetings: [] }); put('beam-progress', { items: {}, messages: [] });
+  delete db['beam-meetings-sandbox']; delete db['beam-progress-sandbox']; delete db['beam-alert-state'];
+  globalThis.__blobsBroken = false;
+  globalThis.__blobs = [{ pathname: OLD, uploadedAt: new Date(Date.now() - 3600000), size: 9 }];
+  await hit(meetings, 'GET');
+  await hit(bloblist, 'GET', null, PW);       // first look at both: nothing old is emailed
+
+  globalThis.__blobs.push({ pathname: TR, uploadedAt: new Date(), size: 16145 });
+  let r = await hit(meetings, 'POST', { action: 'add', meeting: { title: 'What we do', disc: 'We talked it through.', decisions: ['One page only'], by: 'Nate', source: 'ai', files: [{ path: TR, size: 16145, name: 'evil.exe' }] } });
+  eq([r.code, r.body.meeting.files, db['beam-meetings'].value.meetings[0].files], [201, kept, kept], 'a meeting is saved with its document: a pointer into Our Library, named from its path');
+  ok(box.sent.length === 1 && /Document: Call transcript\.docx \(16 KB\)\./.test(last().text), 'the email to Mike about the meeting names the document', last() && last().text);
+  await hit(bloblist, 'GET', null, PW);
+  eq(box.sent.length, 1, 'and the Library does not announce that document a second time');
+  r = await hit(meetings, 'GET');
+  eq(r.body.meetings[0].files, kept, 'the page is sent the document with the meeting');
+
+  r = await hit(meetings, 'POST', { action: 'add', meeting: { disc: 'x', by: 'Nate', files: [{ path: 'Gone-AbCdEfGhIjKlMnOpQrStUvWx.docx' }] } });
+  eq([r.code, /Gone\.docx.*not in Our Library/.test(r.body.error), db['beam-meetings'].value.meetings.length], [404, true, 1], 'a meeting pointing at a file that is not in the Library is refused, by name');
+  r = await hit(meetings, 'POST', { action: 'add', meeting: { disc: 'x', by: 'Nate', files: [{ path: '../secret' }] } });
+  eq(r.code, 400, 'a path the Library could not have made is refused');
+  globalThis.__blobsBroken = true;
+  r = await hit(meetings, 'POST', { action: 'add', meeting: { disc: 'with the store down', by: 'Nate', files: [{ path: TR }] } });
+  eq([r.code, db['beam-meetings'].value.meetings.length], [502, 1], 'if the Library cannot be reached to check, nothing is saved');
+  r = await hit(meetings, 'POST', { action: 'add', meeting: { disc: 'no file, store down', by: 'Nate' } });
+  eq(r.code, 201, 'a meeting with no document does not depend on the Library at all');
+  globalThis.__blobsBroken = false;
+
+  r = await hit(meetings, 'POST', { action: 'remove', id: db['beam-meetings'].value.meetings[0].id });
+  eq([r.body.removed, globalThis.__blobs.some((b) => b.pathname === TR)], [true, true], 'removing the meeting leaves its document in the Library');
+  const loose = box.sent.length;
+  await hit(bloblist, 'GET', null, PW);
+  eq([box.sent.length - loose, last().subject], [1, 'New file in the Library: Call transcript.docx'], 'and from then on it is an ordinary Library file, announced as one');
+
+  const before = box.sent.length;
+  globalThis.__blobs.push({ pathname: TRIAL, uploadedAt: new Date(Date.now() + 40), size: 12 });
+  r = await hit(meetings, 'POST', { action: 'add', meeting: { disc: 'trying a document', by: 'Nate', files: [{ path: TRIAL }] } }, { sandbox: '1' });
+  await hit(bloblist, 'GET', null, PW);
+  eq([r.code, box.sent.length - before], [201, 0], 'a document kept with a sandbox meeting causes no email at all, not even as a new Library file');
+  brokenKey = 'beam-meetings-sandbox';
+  r = await hit(bloblist, 'GET', null, PW);
+  brokenKey = '';
+  eq([r.code, r.body.files.length], [200, 3], 'the Library still lists its files when a meeting log cannot be read');
+
+  // The same, when the hub cannot send and the outbox hands the email to Claude (how the live site runs).
+  const kinds = (res) => res.body.mail.map((m) => m.key.split('|').slice(0, 2).join('|')).sort();
+  box.ready = false; box.sent = [];
+  process.env.BLOB_READ_WRITE_TOKEN = 't';
+  put('beam-digest-state', { lastSent: '2099-01-01', lastDaily: '2099-01-01' });
+  put('beam-feedback', { feedback: [] });
+  put('beam-meetings', { meetings: [] });
+  delete db['beam-alert-state'];
+  globalThis.__blobs = [{ pathname: OLD, uploadedAt: new Date(Date.now() - 3600000), size: 9 }];
+  r = await hit(outbox, 'GET', null, PW);
+  eq(r.body.count, 0, 'the outbox starts with nothing to hand over');
+  globalThis.__blobs.push({ pathname: TR, uploadedAt: new Date(), size: 16145 });
+  await hit(meetings, 'POST', { action: 'add', meeting: { title: 'What we do', disc: 'We talked it through.', by: 'Pat', source: 'ai', files: [{ path: TR, size: 16145 }] } });
+  globalThis.__blobs.push({ pathname: TRIAL, uploadedAt: new Date(Date.now() + 5), size: 12 });      // still on the sandbox log from above
+  r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1' });
+  eq([kinds(r), /Document: Call transcript\.docx \(16 KB\)\./.test(r.body.mail[0].text)], [['a|meetings'], true], 'the outbox hands over one email for a meeting with a document: the meeting, naming the document, and no "new file" email');
+  brokenKey = 'beam-meetings-sandbox';
+  r = await hit(outbox, 'GET', null, { pw: 'scooter', dry: '1' });
+  brokenKey = '';
+  eq(r.code, 200, 'the outbox still answers when the sandbox meeting log cannot be read');
+  r = await hit(outbox, 'GET', null, PW);
+  await hit(outbox, 'POST', { sent: r.body.mail.map((m) => m.key) }, PW);
+  delete db['beam-meetings-sandbox'];
+  put('beam-meetings', { meetings: [] });
+  box.sent = [];
+}
+
 group('Mail settings (the real module)');
 {
   writeFile('tools/.mailreal-under-test.mjs', readFile('api/_lib/mail.js').replace("from './logic.js'", "from '../api/_lib/logic.js'"));

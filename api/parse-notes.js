@@ -1,23 +1,10 @@
-// Parses pasted AI meeting notes into a consistent structure (a summary,
-// decisions made, and action items with owners) via the Anthropic API.
-// Node function, zero-dependency (global fetch), to keep the Vercel build
-// simple. Needs ANTHROPIC_API_KEY in the environment. Open (no password).
+// Files a meeting from its notes: turns pasted notes, or the words of a transcript the page
+// read out of a file, into a consistent record (a summary, decisions made, and action items
+// with owners) via the Anthropic API. What Claude is told is NOTES_SYSTEM in _lib/logic.js.
+// Plain fetch, no SDK, to keep the Vercel build simple. Needs ANTHROPIC_API_KEY in the
+// environment. Open (no password): it is sent words and returns words, and saves nothing.
 
-const SYSTEM = [
-  'You extract a structured record from meeting notes for a small advisory firm called Beam.',
-  'Its three founders are Nate, Pat, and Mike.',
-  'You are given raw notes or an AI notetaker transcript/summary of one meeting.',
-  'Return ONLY a JSON object, with no prose and no code fences, in exactly this shape:',
-  '{',
-  '  "title": string,            // a 2 to 6 word title for the meeting',
-  '  "discussed": string,        // 2 to 4 plain sentences on what was covered',
-  '  "decisions": string[],      // each decision the group actually made',
-  '  "actionItems": [ { "item": string, "owner": string } ]  // each next action and who owns it',
-  '}',
-  'Owner must be one of: Nate, Pat, Mike, All, or Unassigned. Use All when it is shared and Unassigned when the notes do not say.',
-  'Only include decisions and action items that the notes actually support. Do not invent anything. If a field has nothing, use an empty array or an empty string.',
-  'Write in plain, complete sentences. No em dashes.',
-].join('\n');
+import { NOTES_SYSTEM } from './_lib/logic.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return; }
@@ -36,7 +23,7 @@ export default async function handler(req, res) {
         model: 'claude-opus-5-5',
         max_tokens: 2000,
         output_config: { effort: 'low' },
-        system: SYSTEM,
+        system: NOTES_SYSTEM,
         messages: [{ role: 'user', content: notes }],
       }),
     });

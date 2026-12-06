@@ -42,7 +42,7 @@
 // live site without leaving a trace on the founders' board. In the sandbox only, the
 // action 'reset' empties it again.
 import { list } from '@vercel/blob';
-import { bodyOf, boardOf, pagePosts, people, buildPost, addPost, postPaths, baseName, buildStatus, setStatus, stepIds, fits, activityItems, roadmapTitles } from './_lib/logic.js';
+import { bodyOf, boardOf, pagePosts, people, buildPost, addPost, postPaths, missingFiles, baseName, buildStatus, setStatus, stepIds, fits, activityItems, roadmapTitles } from './_lib/logic.js';
 import { kvGet, kvUpdate, loadSiteJson, storeReady } from './_lib/store.js';
 import { alertActivity, alertState } from './_lib/alerts.js';
 import { nameTopics, titlesReady } from './_lib/titles.js';
@@ -54,18 +54,6 @@ async function titles() { return { titles: roadmapTitles((await loadSiteJson('ro
 // What a page is shown: the statuses, and every post with its id, its topic and (for the
 // post that opens a topic) its title.
 function view(b) { return { items: b.items, messages: pagePosts(b) }; }
-// Which of these Library paths are not in the store. null if the store could not be asked.
-async function missingFiles(paths) {
-  try {
-    const found = await Promise.all(paths.map(async function (p) {
-      const r = await list({ prefix: p, limit: 20 });
-      return ((r && r.blobs) || []).some(function (b) { return b.pathname === p; });
-    }));
-    return paths.filter(function (p, i) { return !found[i]; });
-  } catch (e) {
-    return null;
-  }
-}
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -95,7 +83,7 @@ export default async function handler(req, res) {
       if (!made.ok) { res.status(made.status).json({ error: made.error }); return; }
       const paths = postPaths(made.post);
       if (paths.length) {
-        const gone = await missingFiles(paths);
+        const gone = await missingFiles(paths, list);
         if (gone === null) { res.status(502).json({ error: 'Could not reach Our Library to check the file, so this was not posted. Try again in a moment.' }); return; }
         if (gone.length) { res.status(404).json({ error: '“' + baseName(gone[0]) + '” is not in Our Library any more, so this was not posted.' }); return; }
       }

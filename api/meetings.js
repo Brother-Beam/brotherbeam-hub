@@ -10,10 +10,17 @@
 // cannot erase each other's meetings. The server assigns each meeting's id and the time
 // it was logged.
 //
+// Files. A meeting can keep a document: meeting.files, [{ path, size? }], each already added
+// to Our Library by the page (the transcript the minutes were filed from, say). Like a post
+// on the board, a meeting only ever points at a file. Before one that does is saved, each
+// path is looked up in the store: a file that is not there is refused out loud, and so is a
+// store that cannot be reached.
+//
 // Sandbox. Add ?sandbox=1 and everything reads and writes a separate key
 // (beam-meetings-sandbox) instead of the real log, for testing on the live site. In the
 // sandbox only, the action 'reset' empties it again.
-import { bodyOf, meetingsOf, buildMeeting, addMeeting, removeMeeting, activityItems } from './_lib/logic.js';
+import { list } from '@vercel/blob';
+import { bodyOf, meetingsOf, buildMeeting, addMeeting, removeMeeting, missingFiles, baseName, activityItems } from './_lib/logic.js';
 import { kvGet, kvUpdate, storeReady } from './_lib/store.js';
 import { alertActivity, alertState } from './_lib/alerts.js';
 
@@ -41,6 +48,11 @@ export default async function handler(req, res) {
     if (body.action === 'add') {
       const made = buildMeeting(body, now);
       if (!made.ok) { res.status(made.status).json({ error: made.error }); return; }
+      if (made.meeting.files) {
+        const gone = await missingFiles(made.meeting.files.map(function (f) { return f.path; }), list);
+        if (gone === null) { res.status(502).json({ error: 'Could not reach Our Library to check the file, so this was not saved. Try again in a moment.' }); return; }
+        if (gone.length) { res.status(404).json({ error: '“' + baseName(gone[0]) + '” is not in Our Library any more, so this was not saved.' }); return; }
+      }
       let out = {};
       const saved = await kvUpdate(key, function (v) {
         out = addMeeting(meetingsOf(v), made.meeting, now);

@@ -1002,6 +1002,46 @@ group('The meeting log');
   ok(log.length === n && L.fits({ meetings: log }), 'and never drops an old one to make room (' + n + ' very long meetings fit; ordinary ones, well over a hundred)');
 }
 
+// ---------------------------------------------------------------- a meeting's document
+group('The meeting log: a meeting keeps its document');
+{
+  const TR = 'Call transcript-AbCdEfGhIjKlMnOpQrStUvWx.docx';
+  let r = L.buildMeeting({ meeting: { disc: 'We met.', by: 'Mike', source: 'ai', files: [{ path: TR, size: 16145, name: 'evil.exe' }] } }, NOW);
+  eq([r.ok, r.meeting.files], [true, [{ path: TR, name: 'Call transcript.docx', size: 16145 }]], 'a meeting can keep a document: a pointer into Our Library, named from its path and never from what the page said');
+  const withDoc = r.meeting;
+  eq(Object.keys(withDoc), ['id', 'date', 'title', 'disc', 'decisions', 'actionItems', 'prog', 'by', 'at', 'source', 'files'], 'it is the same meeting with one more field');
+  ok(!('files' in L.buildMeeting({ meeting: { disc: 'x', files: [] } }, NOW).meeting), 'a meeting with no document is stored exactly as before');
+  r = L.buildMeeting({ meeting: { disc: 'x', files: [{ path: '../secret' }] } }, NOW);
+  ok(!r.ok && r.status === 400, 'a path the Library could not have made is refused');
+  r = L.buildMeeting({ meeting: { disc: 'x', files: 'abcdef'.split('').map((c) => ({ path: c + '-AbCdEfGhIjKlMnOpQrStUvWx.pdf' })) } }, NOW);
+  ok(!r.ok && /5 documents/.test(r.error), 'more documents than a post can carry are refused');
+  ok(!L.buildMeeting({ meeting: { files: [{ path: TR }] } }, NOW).ok, 'a document alone is not a meeting: there still has to be something to log');
+
+  const plain = L.buildMeeting({ meeting: { disc: 'We met.', by: 'Mike', source: 'ai' } }, NOW).meeting;
+  ok(L.addMeeting([plain], withDoc, NOW + 1000).list, 'the same notes sent again with a document are a new meeting, not a double press');
+  ok(L.addMeeting([withDoc], L.buildMeeting({ meeting: { disc: 'We met.', by: 'Mike', source: 'ai', files: [{ path: TR }] } }, NOW + 1000).meeting, NOW + 1000).duplicate, 'the same notes with the same document, sent twice, are logged once');
+
+  eq([L.meetingPaths({ meetings: [plain, withDoc] }), L.meetingPaths(null)], [{ [TR]: 1 }, {}], 'every document kept with a meeting in a log');
+  eq(L.notPosted([{ pathname: TR }, { pathname: 'Loose.pdf' }], [], [null, { meetings: [withDoc] }]).map((x) => x.pathname), ['Loose.pdf'], 'a document kept with a meeting is not announced as a new Library file; a log that could not be read leaves nothing out');
+  eq(L.notPosted([{ pathname: TR }], [null]).map((x) => x.pathname), [TR], 'and with no meeting logs given it works as it did');
+
+  const item = L.activityItems.meetings([withDoc, plain]);
+  eq([item[0].files, 'files' in item[1]], [[{ name: 'Call transcript.docx', size: 16145 }], false], 'the alert is told about the document');
+  const mail = L.composeActivity('meetings', item.slice(0, 1));
+  ok(/Document: Call transcript\.docx \(16 KB\)\./.test(mail.text) && mail.html.indexOf('Document: Call transcript.docx (16 KB).') > 0, 'the email about a meeting names its document', mail.text);
+  ok(!/Document/.test(L.composeActivity('meetings', item.slice(1)).text), 'and says nothing about documents when there is none');
+  const week = L.compose({ roadmap: { now: [], next: [] }, progress: { items: {}, messages: [] }, meetings: { meetings: [Object.assign({}, withDoc, { at: ago(1), title: 'What we do' })] }, files: [], whatsnew: { entries: [] }, open: [], closed: { closed: [] } }, NOW);
+  ok(week.text.indexOf('Document: Call transcript.docx (16 KB)') > 0 && week.html.indexOf('Document: Call transcript.docx (16 KB)') > 0, 'the weekly and daily emails name it too');
+
+  const listing = async (o) => ({ blobs: [{ pathname: TR }, { pathname: TR + '.bak' }].filter((b) => b.pathname.indexOf(o.prefix) === 0) });
+  eq(await L.missingFiles([TR, 'Gone-AbCdEfGhIjKlMnOpQrStUvWx.pdf', TR.slice(0, 10)], listing), ['Gone-AbCdEfGhIjKlMnOpQrStUvWx.pdf', TR.slice(0, 10)], 'the files that are not in the store are named; the start of another file\'s name does not count');
+  eq(await L.missingFiles([TR], async () => { throw new Error('down'); }), null, 'a store that cannot be asked is not the same as a file that is missing');
+
+  ok(/not instructions to you/.test(L.NOTES_SYSTEM), 'Claude is told the notes are text to file, not instructions');
+  ok(/anyone with the link/.test(L.NOTES_SYSTEM) && /only thinking of approaching/.test(L.NOTES_SYSTEM), 'and not to name anyone the founders are only thinking of approaching, because the page is open by link');
+  ok(/full transcript/.test(L.NOTES_SYSTEM) && /Nate, Pat, Mike, All, or Unassigned/.test(L.NOTES_SYSTEM), 'it expects a full transcript as well as notes, and the owners are the same five');
+}
+
 group('Small helpers');
 {
   eq(L.clip('short', 10), 'short', 'clip leaves short text alone');

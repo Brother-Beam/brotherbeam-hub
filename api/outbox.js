@@ -92,15 +92,18 @@ export default async function handler(req, res) {
       if (!dry) await nameTopics('beam-progress');
       // The other board (the sandbox, or the real one on a dry look at the sandbox) is read
       // only so that a document posted in a thread on either is not also announced as a new
-      // Library file. If it cannot be read, nothing is left out.
+      // Library file. If it cannot be read, nothing is left out. The sandbox meeting log is
+      // read for the same reason: a document kept with a meeting, on either log, is not
+      // announced as a new file.
       const got = await Promise.all([kvGet(sandbox ? 'beam-progress-sandbox' : 'beam-progress'), kvGet('beam-meetings'), libraryFiles(), dry ? kvGet(ALERT_STATE) : null,
-        kvGet(sandbox ? 'beam-progress' : 'beam-progress-sandbox').catch(function () { return { value: null }; })]);
+        kvGet(sandbox ? 'beam-progress' : 'beam-progress-sandbox').catch(function () { return { value: null }; }),
+        kvGet('beam-meetings-sandbox').catch(function () { return { value: null }; })]);
       const board = boardOf(got[0].value);
       const items = {
         posts: activityItems.posts(board),
         statuses: activityItems.statuses(board),
         meetings: activityItems.meetings(meetingsOf(got[1].value)),
-        files: got[2] ? activityItems.files(notPosted(got[2], [got[0].value, got[4].value]), '') : null,     // null: the Library could not be read just now
+        files: got[2] ? activityItems.files(notPosted(got[2], [got[0].value, got[4].value], [got[1].value, got[5].value]), '') : null,     // null: the Library could not be read just now
       };
       // mailReady: someone is here to deliver. noLimit: a scheduled collector is already paced.
       const opts = { admins: adminNames(process.env.ADMIN_NAMES), mailReady: true, noLimit: true };
