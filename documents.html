@@ -76,6 +76,32 @@
       .file .rm:hover { color:var(--warn); }
       .empty { color:var(--faint); font-size:13px; padding:8px 0; }
 
+      /* A file shown on the page (View). The panel covers the window; the file sits under a
+         dark bar with its name, Comment, Download and Close. */
+      html.viewing, html.viewing body { overflow:hidden; }
+      .vw { position:fixed; inset:0; z-index:40; display:flex; flex-direction:column; background:#0C1116; color:#fff; }
+      .vw[hidden] { display:none; }
+      .vw-bar { flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px 18px; flex-wrap:wrap; background:var(--ink); border-bottom:1px solid rgba(255,255,255,.12); padding:max(10px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px)); }
+      .vw-ttl { flex:1 1 200px; min-width:0; }
+      .vw-name { font-size:14.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .vw-meta { font-size:11.5px; color:rgba(255,255,255,.55); letter-spacing:.03em; margin-top:1px; }
+      .vw-acts { display:flex; align-items:center; gap:18px; white-space:nowrap; }
+      .vw-acts a { font-size:11px; font-weight:500; letter-spacing:.12em; text-transform:uppercase; color:#9DB8FF; text-decoration:none; }
+      .vw-acts a:hover { color:#fff; }
+      .vw-x { font:inherit; font-size:11px; font-weight:500; letter-spacing:.12em; text-transform:uppercase; color:#fff; background:transparent; border:1px solid rgba(255,255,255,.45); border-radius:999px; padding:7px 16px; cursor:pointer; }
+      .vw-x:hover { background:#fff; color:var(--ink); }
+      .vw-body { flex:1 1 auto; min-height:0; position:relative; overflow:auto; display:flex; align-items:center; justify-content:center; padding-bottom:env(safe-area-inset-bottom,0px); }
+      .vw-body.wait::before { content:"Opening\2026"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:13px; letter-spacing:.04em; color:rgba(255,255,255,.6); pointer-events:none; }
+      .vw-body iframe { position:relative; width:100%; height:100%; border:0; display:block; }
+      .vw-body img { position:relative; max-width:100%; max-height:100%; object-fit:contain; display:block; }
+      .vw-body video { position:relative; max-width:100%; max-height:100%; background:#000; display:block; }
+      .vw-body audio { position:relative; width:min(520px,88vw); }
+      .vw-text { position:relative; align-self:stretch; width:100%; overflow:auto; background:var(--paper); }
+      .vw-text pre { max-width:860px; min-height:100%; margin:0 auto; padding:26px 22px 40px; background:var(--surface); color:var(--ink); font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+      .vw-note { position:relative; max-width:400px; padding:24px; text-align:center; }
+      .vw-note p { margin:0 0 18px; font-size:15px; color:rgba(255,255,255,.82); }
+      .vw-btn { display:inline-block; font-size:12px; font-weight:500; letter-spacing:.14em; text-transform:uppercase; color:var(--ink); background:#fff; border-radius:999px; padding:11px 22px; text-decoration:none; }
+
       .foot { margin-top:36px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); }
     </style>
   </head>
@@ -116,7 +142,7 @@
 
     <div class="wrap">
       <h1>Our Library</h1>
-      <p class="sub">Our shared files: decks, resumes, the business case, workshop notes, anything the three of us should have in one place. Drop a file to add it. <b style="color:var(--ink);font-weight:500">Comment</b> under a file opens its thread on the Message Board, where the three of us can talk about it. This page is private: only someone with the password can open or download what is here.</p>
+      <p class="sub">Our shared files: decks, resumes, the business case, workshop notes, anything the three of us should have in one place. Drop a file to add it. <b style="color:var(--ink);font-weight:500">View</b> shows a file here on the page, with nothing to download. <b style="color:var(--ink);font-weight:500">Comment</b> under a file opens its thread on the Message Board, where the three of us can talk about it. This page is private: only someone with the password can open or download what is here.</p>
 
       <div class="drop" id="drop">
         <input type="file" id="picker" style="display:none" multiple />
@@ -133,6 +159,15 @@
       </div>
 
       <p class="foot">Beam &middot; shared across the three of us</p>
+    </div>
+
+    <!-- A file shown on the page. Filled in when a file's View is clicked. -->
+    <div class="vw" id="vw" role="dialog" aria-modal="true" aria-labelledby="vw-name" hidden>
+      <div class="vw-bar">
+        <div class="vw-ttl"><div class="vw-name" id="vw-name"></div><div class="vw-meta" id="vw-meta"></div></div>
+        <div class="vw-acts"><a id="vw-talk" href="board.html">Comment</a><a id="vw-dl" href="#">Download</a><button type="button" class="vw-x" id="vw-x">Close</button></div>
+      </div>
+      <div class="vw-body" id="vw-body"></div>
     </div>
 
     <script type="module">
@@ -197,6 +232,7 @@
               });
               talk = { threads: threads, posted: posted };
               drawTalk();
+              viewTalk();
             })
             .catch(function () { /* the Comment links work without it */ });
         }
@@ -217,6 +253,215 @@
           setTimeout(function () { row.classList.remove('flash'); }, 2600);
         }
 
+        // ---------------------------------------------------------------- View: a file shown on the page
+        // A file opens in a panel that covers the window, with nothing downloaded. The server
+        // says which files can be shown and how ("view" on each listed file; viewKind in
+        // api/_lib/logic.js is the one place that decides):
+        //   pdf, image, video, audio   the browser shows these itself. Their address is
+        //                              /api/blob-view, which passes the browser on to a signed
+        //                              address in the store that works for a few hours.
+        //   text, word                 this page reads the file (/api/blob-get) and draws it.
+        // The address of the page says which file is open ("#view=<path>"), so the browser's
+        // Back button closes the panel and a link can open a file directly.
+        var vw = document.getElementById('vw'), vwBody = document.getElementById('vw-body'), vwX = document.getElementById('vw-x');
+        var byPath = {}, listed = false;      // the files as last listed, by path
+        var showing = '';                     // the path of the file that is open
+        var turn = 0;                         // goes up each time the panel opens or closes, so a slow answer for a file that is no longer open is dropped
+        var hopped = false;                   // "#view=" was reached from inside this page, so Back closes the panel
+
+        // A PDF is shown inside the page only where the browser's own PDF viewer works inside
+        // a page, which is on a computer. A phone or tablet shows the first page at best, so
+        // there a PDF opens in its own tab, where the device shows all of it.
+        var handheld = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform || ''));
+        var PDF_IN_PAGE = navigator.pdfViewerEnabled === true && !handheld;
+
+        function dlUrl(path, nm) { return '/api/blob-get?pw=' + encodeURIComponent(PW) + '&path=' + encodeURIComponent(path) + '&name=' + encodeURIComponent(nm); }
+        function viewUrl(path) { return '/api/blob-view?pw=' + encodeURIComponent(PW) + '&path=' + encodeURIComponent(path); }
+        function viewLink(f, cls, text) {
+          var c = cls ? ' class="' + cls + '"' : '';
+          if (f.view === 'pdf' && !PDF_IN_PAGE) return '<a' + c + ' href="' + esc(viewUrl(f.pathname)) + '" target="_blank" rel="noopener">' + esc(text) + '</a>';
+          return '<a' + c + ' href="#view=' + esc(encodeURIComponent(f.pathname)) + '">' + esc(text) + '</a>';
+        }
+        function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+        function shown() { vwBody.classList.remove('wait'); }
+        // Words in place of the file, with the one thing to do about it.
+        function note(text, linkText, href, newTab) {
+          var box = el('div', 'vw-note'), a = el('a', 'vw-btn', linkText);
+          a.href = href; if (newTab) { a.target = '_blank'; a.rel = 'noopener'; }
+          box.appendChild(el('p', '', text)); box.appendChild(a);
+          shown(); vwBody.innerHTML = ''; vwBody.appendChild(box);
+        }
+        function cannot(f, text) { note(text || 'This file could not be shown here. Download it to open it.', 'Download', dlUrl(f.pathname, baseName(f.pathname))); }
+
+        // A video or a recording. The signed address behind it stops working after some
+        // hours. If the file had started and then fails, a fresh address is asked for once
+        // and it carries on from the same place.
+        function media(tag, f, t) {
+          var m = el(tag), src = viewUrl(f.pathname), started = false, again = false;
+          m.controls = true; m.preload = 'metadata'; if (tag === 'video') m.playsInline = true;
+          m.addEventListener('loadedmetadata', function () { started = true; shown(); });
+          m.addEventListener('error', function () {
+            if (t !== turn) return;
+            if (!started || again) { cannot(f, 'This file could not be played here. Download it to open it.'); return; }
+            var at = m.currentTime || 0, playing = !m.paused;
+            again = true; started = false;
+            m.addEventListener('loadedmetadata', function () { try { m.currentTime = at; } catch (e) {} if (playing) { var p = m.play(); if (p && p.catch) p.catch(function () {}); } }, { once: true });
+            m.src = src + '&again=' + Date.now();
+            m.load();
+          });
+          m.src = src;
+          vwBody.appendChild(m);
+        }
+
+        // A Word document is drawn by docx-preview (with JSZip, which it needs). Both are
+        // fetched only when a Word file is first opened, from a fixed version whose contents
+        // are checked against the hashes here before the browser will run them.
+        var WORD_LIBS = [
+          ['https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG'],
+          ['https://cdn.jsdelivr.net/npm/docx-preview@0.4.1/dist/docx-preview.min.js', 'sha384-DifWB1GSGsQgwTegPEbGdEMnGZpmfhUsx9A3WuHv+rfQVCFXMhawW/v4AZcP1FzL']
+        ];
+        var wordLib = null;
+        function script(src, integrity) {
+          return new Promise(function (res, rej) {
+            var sc = document.createElement('script');
+            sc.src = src; sc.integrity = integrity; sc.crossOrigin = 'anonymous';
+            sc.onload = function () { res(); }; sc.onerror = function () { rej(new Error('could not load ' + src)); };
+            document.head.appendChild(sc);
+          });
+        }
+        function loadWordLib() {
+          if (!wordLib) wordLib = script(WORD_LIBS[0][0], WORD_LIBS[0][1]).then(function () { return script(WORD_LIBS[1][0], WORD_LIBS[1][1]); }).catch(function (e) { wordLib = null; throw e; });
+          return wordLib;
+        }
+        // The document is drawn inside a frame that cannot run scripts, so nothing a Word
+        // file carries can act on this page. A link in the document opens in a new tab.
+        var WORD_PAGE = '<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>'
+          + 'html,body{margin:0;background:#E6EAEE;}'
+          + '.docx-wrapper{background:transparent !important;padding:22px 12px 30px !important;}'
+          + '.docx-wrapper>section.docx{box-shadow:0 1px 3px rgba(20,27,34,.2) !important;margin-bottom:18px !important;'
+          // A file that does not state its page size or margins gets the ones Word would give it:
+          // a letter page with an inch all round. A file that states them overrides these.
+          + 'box-sizing:border-box;width:816px;padding:96px;}'
+          + '</style></head><body><div id="styles"></div><div id="doc"></div></body></html>';
+        // A page of the document wider than the window is made smaller to fit, like a PDF.
+        function fitWord() {
+          var fr = vwBody.querySelector('iframe[data-word]'), doc = fr && fr.contentDocument;
+          var wrap = doc && doc.querySelector('.docx-wrapper'), sheet = wrap && wrap.querySelector('section');
+          if (!sheet) return;
+          wrap.style.zoom = '';
+          var need = sheet.offsetWidth + 24, have = doc.documentElement.clientWidth;
+          if (need > have && have > 0) wrap.style.zoom = String(have / need);
+        }
+
+        var draw = {
+          pdf: function (f) {
+            if (!PDF_IN_PAGE) { note('On this device a PDF opens in its own tab.', 'Open the PDF', viewUrl(f.pathname), true); return; }
+            var fr = el('iframe'); fr.title = baseName(f.pathname);
+            fr.addEventListener('load', shown);
+            fr.src = viewUrl(f.pathname);
+            vwBody.appendChild(fr);
+          },
+          image: function (f, t) {
+            var im = el('img'); im.alt = baseName(f.pathname);
+            im.addEventListener('load', shown);
+            im.addEventListener('error', function () { if (t === turn) cannot(f); });
+            im.src = viewUrl(f.pathname);
+            vwBody.appendChild(im);
+          },
+          video: function (f, t) { media('video', f, t); },
+          audio: function (f, t) { media('audio', f, t); },
+          text: function (f, t) {
+            if (f.size > 2 * 1048576) { cannot(f, 'This file is too long to show here. Download it to open it.'); return; }
+            fetch(dlUrl(f.pathname, baseName(f.pathname))).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+              .then(function (words) {
+                if (t !== turn) return;
+                var box = el('div', 'vw-text'); box.appendChild(el('pre', '', words));
+                shown(); vwBody.appendChild(box);
+              })
+              .catch(function () { if (t === turn) cannot(f); });
+          },
+          word: function (f, t) {
+            var fr = el('iframe'); fr.title = baseName(f.pathname);
+            fr.setAttribute('data-word', '1');
+            fr.setAttribute('sandbox', 'allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+            fr.style.visibility = 'hidden';
+            var ready = new Promise(function (res) { fr.addEventListener('load', function () { res(); }, { once: true }); });
+            fr.srcdoc = WORD_PAGE;
+            vwBody.appendChild(fr);
+            var bytes = fetch(dlUrl(f.pathname, baseName(f.pathname))).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+            Promise.all([bytes, loadWordLib(), ready]).then(function (got) {
+              if (t !== turn) return null;
+              var doc = fr.contentDocument;
+              // renderAltChunks off: that is web-page content a Word file can carry, and it is never drawn.
+              return window.docx.renderAsync(got[0], doc.getElementById('doc'), doc.getElementById('styles'), { inWrapper: true, breakPages: true, renderAltChunks: false, useBase64URL: true, experimental: false, debug: false });
+            }).then(function () {
+              if (t !== turn) return;
+              fitWord(); fr.style.visibility = ''; shown();
+            }).catch(function () { if (t === turn) cannot(f); });
+          }
+        };
+
+        // The panel's link to the file's thread on the board: "Comment", or how many there are.
+        // Drawn again when the board answers, which can be after the panel has opened.
+        function viewTalk() {
+          if (!showing) return;
+          var thread = talk && talk.threads[showing], tk = document.getElementById('vw-talk');
+          tk.href = thread ? 'board.html#' + thread.id : 'board.html#about=' + encodeURIComponent(showing);
+          tk.textContent = thread ? thread.n + (thread.n === 1 ? ' comment' : ' comments') : 'Comment';
+        }
+        function setBehind(off) { Array.prototype.forEach.call(document.body.children, function (c) { if (c !== vw && c.tagName !== 'SCRIPT') c.inert = off; }); }
+        function openView(f) {
+          var t = ++turn, nm = baseName(f.pathname);
+          showing = f.pathname;
+          document.getElementById('vw-name').textContent = nm;
+          document.getElementById('vw-meta').textContent = fmtSize(f.size) + ' · ' + fmtDate(f.uploadedAt);
+          document.getElementById('vw-dl').href = dlUrl(f.pathname, nm);
+          viewTalk();
+          vwBody.innerHTML = ''; vwBody.className = 'vw-body wait';
+          vw.hidden = false;
+          document.documentElement.classList.add('viewing');
+          setBehind(true);
+          vwX.focus();
+          if (draw[f.view]) draw[f.view](f, t); else cannot(f, 'This kind of file cannot be shown on the page. Download it to open it.');
+        }
+        function closeView() {
+          if (!showing) return;
+          var was = showing;
+          turn++; showing = '';
+          vwBody.querySelectorAll('video,audio').forEach(function (m) { try { m.pause(); m.removeAttribute('src'); m.load(); } catch (e) {} });
+          vwBody.innerHTML = ''; vwBody.className = 'vw-body';
+          vw.hidden = true;
+          document.documentElement.classList.remove('viewing');
+          setBehind(false);
+          // The keyboard goes back to the file's own View link, wherever it was before.
+          filesEl.querySelectorAll('.file').forEach(function (row) {
+            var a = row.getAttribute('data-path') === was && row.querySelector('.acts a');
+            if (a) a.focus({ preventScroll: true });
+          });
+        }
+        // Makes the panel match the address: open on the file "#view=" names, closed otherwise.
+        function viewPath() {
+          var h = location.hash || '';
+          if (h.indexOf('#view=') !== 0) return '';
+          try { return decodeURIComponent(h.slice(6)); } catch (e) { return ''; }
+        }
+        function clearViewHash() { history.replaceState(null, '', location.pathname + location.search); }
+        function syncView() {
+          var want = viewPath();
+          if (!want) { closeView(); return; }
+          if (!listed || want === showing) return;      // not listed yet: the list calls this again when it has loaded
+          if (!byPath[want]) { closeView(); clearViewHash(); setStatus('That file is no longer in Our Library.', true); return; }
+          openView(byPath[want]);
+        }
+        // Close and the Escape key. Going back is what closes it when Back leads to this page.
+        function leaveView() {
+          if (hopped) { history.back(); return; }
+          clearViewHash(); closeView();
+        }
+        vwX.addEventListener('click', leaveView);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && showing) { e.preventDefault(); leaveView(); } });
+        window.addEventListener('resize', fitWord);
+
         // mine: this list follows our own upload. The name this device remembers is sent
         // along so the hub knows whose upload it was (and does not email Mike about his own).
         function loadFiles(mine) {
@@ -225,20 +470,23 @@
           fetch('/api/blob-list?pw=' + encodeURIComponent(PW), who ? { headers: { 'x-hub-by': who } } : undefined).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(function (j) {
               var files = (j && j.files) || [];
-              if (!files.length) { filesEl.innerHTML = '<div class="empty">No documents yet. Add the first one above.</div>'; spot(); return; }
+              byPath = {}; files.forEach(function (f) { byPath[f.pathname] = f; }); listed = true;
+              if (!files.length) { filesEl.innerHTML = '<div class="empty">No documents yet. Add the first one above.</div>'; spot(); syncView(); return; }
               filesEl.innerHTML = files.map(function (f) {
                 var nm = baseName(f.pathname);
-                var dl = '/api/blob-get?pw=' + encodeURIComponent(PW) + '&path=' + encodeURIComponent(f.pathname) + '&name=' + encodeURIComponent(nm);
-                return '<div class="file" data-path="' + esc(f.pathname) + '"><div><div class="nm"><a href="' + esc(dl) + '">' + esc(nm) + '</a></div>'
+                var dl = dlUrl(f.pathname, nm);
+                // A file that can be shown opens on the page from its name and from View; one that cannot only downloads.
+                return '<div class="file" data-path="' + esc(f.pathname) + '"><div><div class="nm">' + (f.view ? viewLink(f, '', nm) : '<a href="' + esc(dl) + '">' + esc(nm) + '</a>') + '</div>'
                   + '<div class="meta">' + esc(fmtSize(f.size)) + ' &middot; ' + esc(fmtDate(f.uploadedAt)) + '</div>'
                   + '<div class="talk">' + talkHtml(f.pathname) + '</div></div>'
-                  + '<div class="acts"><a class="dl" href="' + esc(dl) + '">Download</a>'
+                  + '<div class="acts">' + (f.view ? viewLink(f, 'dl', 'View') : '') + '<a class="dl" href="' + esc(dl) + '">Download</a>'
                   + '<button class="rm" title="Remove" data-url="' + esc(f.url) + '" data-name="' + esc(nm) + '" data-path="' + esc(f.pathname) + '">&times;</button></div></div>';
               }).join('');
               filesEl.querySelectorAll('.rm').forEach(function (b) {
                 b.addEventListener('click', function () { removeFile(b.getAttribute('data-url'), b.getAttribute('data-name'), b.getAttribute('data-path')); });
               });
               spot();
+              syncView();
               loadTalk();
             })
             .catch(function (e) { filesEl.innerHTML = '<div class="empty">Could not load the file list (' + esc(e.message) + '). The Blob store may not be set up yet.</div>'; });
@@ -279,7 +527,7 @@
         ['dragenter','dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
         ['dragleave','drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
         drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files); });
-        window.addEventListener('hashchange', spot);
+        window.addEventListener('hashchange', function () { hopped = !!viewPath(); syncView(); spot(); });
 
         loadFiles();
       }

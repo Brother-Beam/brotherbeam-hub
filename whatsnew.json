@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "id": "library-view",
+      "at": "2026-12-06T06:40:00Z",
+      "title": "See a file without downloading it",
+      "what": "Our Library has View next to each file. Click it, or the file's name, and the file opens on the page: PDFs, pictures, videos, recordings, Word documents and text files. Close, or your browser's Back button, takes you back to the list. PowerPoint and Excel files cannot be shown and still download. On a phone a PDF opens in its own tab.",
+      "suggestedBy": "Mike",
+      "resolves": []
+    },
+    {
       "id": "suggest-strip",
       "at": "2026-12-05T20:12:00Z",
       "title": "Suggest a change looks like its own thing",

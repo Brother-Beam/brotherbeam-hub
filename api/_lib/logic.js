@@ -719,13 +719,14 @@ export function shownByBrowser(kind, contentType) {
   return false;
 }
 // A short page a person can read, for when a link to a file cannot give them the file:
-// it was removed, or it is not a kind the browser can show. link is { href, text }.
+// it was removed, or it is not a kind the browser can show. link is { href, text }. The
+// page can turn up inside the Library's viewer, so its link opens in the whole window.
 export function filePage(title, text, link) {
   return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Beam</title>'
     + '<body style="font-family:Jost,system-ui,sans-serif;background:#F3F5F7;color:#141B22;margin:0;padding:48px 20px;">'
     + '<div style="max-width:460px;margin:0 auto;"><h1 style="font-weight:300;font-size:30px;margin:0 0 10px;">' + esc(title) + '</h1>'
     + '<p style="color:#5A6775;font-size:15px;line-height:1.55;margin:0 0 18px;">' + esc(text) + '</p>'
-    + '<p style="font-size:14px;margin:0;"><a href="' + esc(link.href) + '" style="color:#1F5EFF;">' + esc(link.text) + '</a></p></div></body>';
+    + '<p style="font-size:14px;margin:0;"><a href="' + esc(link.href) + '" target="_top" style="color:#1F5EFF;">' + esc(link.text) + '</a></p></div></body>';
 }
 export const FILE_GONE = filePage('That file is no longer in Our Library', 'Someone removed it after this link was made. If you need it, ask whoever posted it to add it again.', { href: '/documents.html', text: 'Open Our Library' });
 
