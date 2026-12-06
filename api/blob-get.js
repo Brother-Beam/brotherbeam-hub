@@ -4,20 +4,17 @@
 //
 // A link to a file can outlive the file: a post on the Message Board keeps pointing at a
 // document after someone removes it from the Library. So a file that is not there gets a
-// short page a person can read, not a line of JSON.
+// short page a person can read, not a line of JSON (FILE_GONE, shared with blob-view.js).
 import { get } from '@vercel/blob';
 import { Readable } from 'node:stream';
+import { FILE_GONE } from './_lib/logic.js';
 
 export const config = { maxDuration: 60 };
 
 function gone(res) {
   res.statusCode = 404;
   res.setHeader('content-type', 'text/html; charset=utf-8');
-  res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Beam</title>'
-    + '<body style="font-family:Jost,system-ui,sans-serif;background:#F3F5F7;color:#141B22;margin:0;padding:48px 20px;">'
-    + '<div style="max-width:460px;margin:0 auto;"><h1 style="font-weight:300;font-size:30px;margin:0 0 10px;">That file is no longer in Our Library</h1>'
-    + '<p style="color:#5A6775;font-size:15px;line-height:1.55;margin:0 0 18px;">Someone removed it after this link was made. If you need it, ask whoever posted it to add it again.</p>'
-    + '<p style="font-size:14px;margin:0;"><a href="/documents.html" style="color:#1F5EFF;">Open Our Library</a></p></div></body>');
+  res.end(FILE_GONE);
 }
 
 export default async function handler(req, res) {

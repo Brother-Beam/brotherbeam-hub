@@ -931,6 +931,30 @@ group('The board: files in posts');
   }
 }
 
+// ---------------------------------------------------------------- showing a file on the page
+group('Our Library: which files can be shown without downloading them');
+{
+  const kinds = (names) => names.map((n) => L.viewKind(n));
+  eq(kinds(['Beam - Outline of a Deliverable-V471aM2KmB0YvDlKwhurBujyj5C2cS.pdf', 'Elua Grossman Demo-yDPYkpzAttlIw0P1dZGX1F6inokjsi.mp4', 'Beam writing standard with hub example 12.1_v2-xBfymmjPr7R7r92wgSl8EWNpywEKNR.docx']),
+    ['pdf', 'video', 'word'], 'the three files in the Library today can all be shown');
+  eq(kinds(['a.PDF', 'photo.JPG', 'shot.png', 'clip.mov', 'call.m4a', 'notes.txt', 'data.csv', 'folder/plan.md']), ['pdf', 'image', 'image', 'video', 'audio', 'text', 'text', 'text'], 'the kind comes from the ending, in capitals or not, in a folder or not');
+  eq(kinds(['Deck.pptx', 'Model.xlsx', 'old.doc', 'all.zip', 'Keynote.key', 'no ending', '', null]), [null, null, null, null, null, null, null, null], 'PowerPoint, Excel, old Word, a zip and anything unknown only download');
+  eq(kinds(['logo.svg', 'page.html', 'page.htm', 'run.js']), [null, null, null, null], 'a file that can carry a script is never shown');
+  eq(kinds(['report.pdf.exe', 'pdf', '.pdf']), [null, null, 'pdf'], 'only the last ending counts');
+
+  const shown = (kind, type) => L.shownByBrowser(kind, type);
+  eq([shown('pdf', 'application/pdf'), shown('image', 'image/png'), shown('video', 'video/mp4'), shown('video', 'video/quicktime'), shown('audio', 'audio/mpeg'), shown('pdf', 'Application/PDF; charset=binary')],
+    [true, true, true, true, true, true], 'the browser shows a file the store holds as what its name says');
+  eq([shown('pdf', 'text/html'), shown('image', 'image/svg+xml'), shown('image', 'text/html'), shown('video', 'application/octet-stream'), shown('pdf', ''), shown('pdf', undefined)],
+    [false, false, false, false, false, false], 'a file named one thing and stored as another is not opened in the browser');
+  eq([shown('word', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), shown('text', 'text/plain'), shown(null, 'application/pdf'), shown('', 'video/mp4')],
+    [false, false, false, false], 'Word and text are drawn by the page, never opened from the store; a file of no kind is not opened at all');
+
+  const html = L.filePage('A <title>', 'Some "text" & more', { href: '/api/blob-get?pw=x&path=a%20b.pdf', text: 'Download a b.pdf' });
+  ok(html.indexOf('A &lt;title&gt;') > 0 && html.indexOf('Some &quot;text&quot; &amp; more') > 0 && html.indexOf('href="/api/blob-get?pw=x&amp;path=a%20b.pdf"') > 0, 'the short page escapes what it is given', html);
+  ok(/no longer in Our Library/.test(L.FILE_GONE) && L.FILE_GONE.indexOf('href="/documents.html"') > 0, 'the page for a removed file says so and leads back to the Library');
+}
+
 // ---------------------------------------------------------------- the meeting log
 group('The meeting log');
 {

@@ -682,6 +682,53 @@ export function notPosted(blobs, boards) {
   return (blobs || []).filter(function (b) { return !posted[b.pathname]; });
 }
 
+// ---------- showing a Library file on the page ----------
+//
+// How Our Library can show a file without downloading it, worked out from the file's name:
+// 'pdf', 'image', 'video', 'audio', 'text' or 'word'. null for a file it cannot show
+// (PowerPoint, Excel, a zip): that one only downloads.
+//
+// pdf, image, video and audio are shown by the browser itself, straight from the store
+// (api/blob-view.js). text and word are read by the page, which draws them.
+//
+// svg and html are left out on purpose: either can carry a script, and a script must never
+// be one click away from a file anyone with the password can add.
+const VIEW_KINDS = {
+  pdf: ['pdf'],
+  image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp'],
+  video: ['mp4', 'm4v', 'mov', 'webm'],
+  audio: ['mp3', 'm4a', 'wav', 'aac', 'ogg', 'oga', 'flac'],
+  text: ['txt', 'md', 'csv', 'tsv', 'json', 'log'],
+  word: ['docx']
+};
+const VIEW_BY_EXT = {};
+Object.keys(VIEW_KINDS).forEach(function (kind) { VIEW_KINDS[kind].forEach(function (ext) { VIEW_BY_EXT[ext] = kind; }); });
+export function viewKind(pathname) {
+  const m = /\.([A-Za-z0-9]+)$/.exec(baseName(pathname));
+  return (m && VIEW_BY_EXT[m[1].toLowerCase()]) || null;
+}
+// Whether the browser itself shows this kind, from an address in the store. For these the
+// store must also have filed the file as what its name says (the name is only a claim):
+// a file named .pdf that the store holds as a web page is never opened in the browser.
+export function shownByBrowser(kind, contentType) {
+  const t = String(contentType || '').split(';')[0].trim().toLowerCase();
+  if (kind === 'pdf') return t === 'application/pdf';
+  if (kind === 'image') return /^image\/[a-z0-9.+-]+$/.test(t) && t !== 'image/svg+xml';
+  if (kind === 'video') return /^video\/[a-z0-9.+-]+$/.test(t);
+  if (kind === 'audio') return /^audio\/[a-z0-9.+-]+$/.test(t);
+  return false;
+}
+// A short page a person can read, for when a link to a file cannot give them the file:
+// it was removed, or it is not a kind the browser can show. link is { href, text }.
+export function filePage(title, text, link) {
+  return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Beam</title>'
+    + '<body style="font-family:Jost,system-ui,sans-serif;background:#F3F5F7;color:#141B22;margin:0;padding:48px 20px;">'
+    + '<div style="max-width:460px;margin:0 auto;"><h1 style="font-weight:300;font-size:30px;margin:0 0 10px;">' + esc(title) + '</h1>'
+    + '<p style="color:#5A6775;font-size:15px;line-height:1.55;margin:0 0 18px;">' + esc(text) + '</p>'
+    + '<p style="font-size:14px;margin:0;"><a href="' + esc(link.href) + '" style="color:#1F5EFF;">' + esc(link.text) + '</a></p></div></body>';
+}
+export const FILE_GONE = filePage('That file is no longer in Our Library', 'Someone removed it after this link was made. If you need it, ask whoever posted it to add it again.', { href: '/documents.html', text: 'Open Our Library' });
+
 const POST_ID = /^p[a-z0-9]{6,24}$/;
 export function isPostId(id) { return typeof id === 'string' && POST_ID.test(id); }
 export function newPostId(nowMs) { return 'p' + nowMs.toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, '0'); }
