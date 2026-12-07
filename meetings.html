@@ -50,6 +50,18 @@
       .go { font:inherit; font-weight:500; letter-spacing:.12em; text-transform:uppercase; font-size:12px; background:var(--ink); color:#fff; border:0; border-radius:999px; padding:12px 26px; cursor:pointer; margin-top:12px; }
       .go[disabled] { opacity:.55; cursor:default; }
       .pstat { font-size:12.5px; color:var(--muted); margin-top:10px; min-height:18px; } .pstat.err { color:var(--warn); }
+      .pstat a { color:var(--accent); text-decoration:none; } .pstat a:hover { text-decoration:underline; }
+      .acts { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:12px; } .acts .go { margin-top:0; }
+      .chip { font:inherit; font-size:12.5px; padding:8px 15px; border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--ink); cursor:pointer; }
+      .chip:hover, .chip:focus-visible { border-color:var(--accent); color:var(--accent); outline:none; } .chip[disabled] { opacity:.55; cursor:default; }
+      .pend { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; } .pend:empty { display:none; }
+      .pdoc { display:inline-flex; align-items:center; gap:8px; max-width:100%; font-size:13px; background:var(--soft); border:1px solid var(--line); border-radius:6px; padding:5px 11px; overflow-wrap:anywhere; }
+      .pdoc button { font:inherit; font-size:16px; line-height:1; color:var(--faint); background:none; border:0; cursor:pointer; padding:2px 0 2px 4px; }
+      .pdoc button:hover { color:var(--warn); } .pdoc button[disabled] { visibility:hidden; }
+      .docs { display:flex; flex-wrap:wrap; gap:8px; }
+      .doc { display:inline-flex; align-items:baseline; gap:8px; max-width:100%; font-size:13px; font-weight:500; color:var(--ink); text-decoration:none; background:var(--soft); border:1px solid var(--line); border-radius:6px; padding:6px 11px; overflow-wrap:anywhere; }
+      .doc:hover, .doc:focus-visible { border-color:var(--accent); color:var(--accent); outline:none; }
+      .doc .sz, .pdoc .sz { font-size:11.5px; font-weight:400; color:var(--faint); white-space:nowrap; }
 
       details.manual { margin-top:14px; }
       details.manual summary { cursor:pointer; font-size:11px; font-weight:500; letter-spacing:.16em; text-transform:uppercase; color:var(--faint); list-style:none; padding:6px 0; }
@@ -104,18 +116,20 @@
 
     <div class="wrap">
       <h1>Meetings</h1>
-      <p class="sub">Paste your AI meeting notes and they are filed the same way every time: a short summary, the decisions, and the action items with an owner. Below, a timeline of every meeting so far.</p>
+      <p class="sub">Paste your AI meeting notes, or add the transcript as a file, and the meeting is filed the same way every time: a short summary, the decisions, and the action items with an owner. Below, a timeline of every meeting so far.</p>
 
       <div class="panel">
         <p class="lab">Add from AI notes</p>
-        <p class="hint">Paste the transcript or summary from your AI notetaker. Claude pulls out the summary, decisions and action items and files the meeting below.</p>
+        <p class="hint">Paste the transcript or summary from your AI notetaker, or use <b>Add a file</b> to hand over a Word or text file to be read. Claude pulls out the summary, decisions and action items and files the meeting below. A file you add stays with the meeting, and any of us can open it from the timeline.</p>
         <div class="row">
           <input type="date" id="ai-date" />
           <input class="name" id="name" placeholder="your name" />
         </div>
         <textarea class="notes-ta" id="notes" placeholder="Paste the AI meeting notes here."></textarea>
-        <button class="go" id="parse-btn" type="button">Add to the timeline</button>
-        <p class="pstat" id="pstat"></p>
+        <div class="pend" id="pend"></div>
+        <div class="acts"><button class="go" id="parse-btn" type="button">Add to the timeline</button><button class="chip" id="file-btn" type="button">Add a file</button></div>
+        <input type="file" id="filepick" hidden />
+        <p class="pstat" id="pstat" role="status"></p>
 
         <details class="manual">
           <summary>Or add a meeting by hand</summary>
@@ -158,8 +172,12 @@
           // The copy kept in localStorage is only for showing something if the server cannot
           // be reached; it is never used to save.
           var state = { meetings: [] }, sending = 0, stamp = 0, parsed = null;
+          // The file to keep with the meeting being added, if one was chosen:
+          // { file, state: 'reading' | 'read' | 'kept', text (its words, when it could be read), ref (where it is in Our Library, once added) }
+          var doc = null, busy = false;
           var tl = document.getElementById('timeline'), syncEl = document.getElementById('sync');
           var aiDateEl = document.getElementById('ai-date'), notesEl = document.getElementById('notes'), nameEl = document.getElementById('name'), parseBtn = document.getElementById('parse-btn'), pstat = document.getElementById('pstat');
+          var fileBtn = document.getElementById('file-btn'), pickEl = document.getElementById('filepick'), pendEl = document.getElementById('pend');
           var mDateEl = document.getElementById('m-date'), mTitleEl = document.getElementById('m-title'), mDiscEl = document.getElementById('m-disc'), mProgEl = document.getElementById('m-prog'), addBtn = document.getElementById('add-btn'), mstat = document.getElementById('mstat');
           // Today on this device's own calendar (not UTC, which is already tomorrow in the evening here).
           function today() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
@@ -172,7 +190,18 @@
           function ownClass(o) { return ['Nate','Pat','Mike','All','Unassigned'].indexOf(o) >= 0 ? 'own-'+o : 'own-Unassigned'; }
           function fmtDate(d) { try { var p=String(d).split('-'); return new Date(p[0], p[1]-1, p[2]).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'}); } catch(e){ return esc(d); } }
           function sync(text, isErr) { syncEl.textContent = text; syncEl.className = 'sync' + (isErr ? ' err' : ''); }
-          function say(el, text, isErr) { el.textContent = text; el.className = 'pstat' + (isErr ? ' err' : ''); }
+          // link, when given, is { href, label }: a link shown after the words.
+          function say(el, text, isErr, link) {
+            el.textContent = text; el.className = 'pstat' + (isErr ? ' err' : '');
+            if (link) { var a = document.createElement('a'); a.href = link.href; a.textContent = link.label; el.appendChild(document.createTextNode(' ')); el.appendChild(a); }
+          }
+          // Our Library, as hub.js offers it to every page. hub.js loads after this script, so
+          // it is looked up when it is needed, never here at the top.
+          function lib() { return window.BeamLibrary || null; }
+          function unlocked() { var L = lib(); return !!(L && L.unlocked()); }
+          function fmtSize(n) { var L = lib(); return L ? L.size(n) : ''; }
+          function viewHref(path) { var L = lib(); return L && L.view ? L.view(path) : 'documents.html#view=' + encodeURIComponent(path); }
+          function count(n) { return Number(n).toLocaleString('en-US'); }
 
           function render() {
             var ms = (state.meetings||[]).slice().sort(function (a,b){ return (b.date||'').localeCompare(a.date||''); });
@@ -183,6 +212,9 @@
               if (m.decisions && m.decisions.length) b += '<div class="blk"><p class="k">Decisions</p><ul>'+m.decisions.map(function (d){ return '<li>'+esc(d)+'</li>'; }).join('')+'</ul></div>';
               if (m.actionItems && m.actionItems.length) b += '<div class="blk"><p class="k">Action items</p>'+m.actionItems.map(function (a){ return '<div class="ai-item"><span class="own '+ownClass(a.owner)+'">'+esc(a.owner)+'</span><span>'+esc(a.item)+'</span></div>'; }).join('')+'</div>';
               if (m.prog) b += '<div class="blk"><p class="k">Progress</p><div class="body">'+esc(m.prog)+'</div></div>';
+              // The file kept with the meeting. It opens in Our Library, which shows it on the page
+              // (and asks for the password first on a device that has never opened the Library).
+              if (m.files && m.files.length) b += '<div class="blk"><p class="k">'+(m.files.length === 1 ? 'Document' : 'Documents')+'</p><div class="docs">'+m.files.map(function (f){ var sz = fmtSize(f.size); return '<a class="doc" href="'+esc(viewHref(f.path))+'"><span>'+esc(f.name||'Untitled file')+'</span>'+(sz?'<span class="sz">'+esc(sz)+'</span>':'')+'</a>'; }).join('')+'</div></div>';
               if (!b) b = '<div class="body" style="color:var(--faint)">No notes.</div>';
               var src = m.source === 'ai' ? ' &middot; from AI notes' : '';
               return '<div class="mtg"><div class="date">'+esc(fmtDate(m.date))+(m.title?' &middot; '+esc(m.title):'')+'</div><div class="card">'+b+'<div class="by">Logged by '+esc(m.by||'someone')+src+'<button class="rm" data-id="'+esc(m.id)+'">remove</button></div></div></div>';
@@ -200,7 +232,7 @@
             return fetch(API, body ? { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body) } : { cache:'no-store' })
               .then(function (r) {
                 return r.json().catch(function () { return {}; }).then(function (j) {
-                  if (!r.ok) throw new Error((j && j.error) || ('The server said ' + r.status + '.'));
+                  if (!r.ok) { var err = new Error((j && j.error) || ('The server said ' + r.status + '.')); err.status = r.status; throw err; }
                   return j;
                 });
               }, function () { throw new Error('Could not reach the server.'); });
@@ -246,14 +278,130 @@
             send({ action:'remove', id:id }).catch(function () { /* the status line already says why */ });
           }
 
+          // ----- a file for the meeting
+          //
+          // "Add a file" takes one file. If it is a Word file (.docx) or a text file, the page
+          // reads its words here, in the browser, and they are what Claude files the meeting
+          // from, exactly as if they had been pasted. Any other kind (a PDF, a recording) cannot
+          // be read, so the notes still have to be pasted. Either way the file itself goes into
+          // Our Library when the meeting is added, and the meeting keeps a pointer to it.
+          // If there are notes in the box as well, the notes are what is read.
+          var READ_MAX = 120000;      // the most characters /api/parse-notes takes at once
+
+          // A Word file is a zip, and its words are in word/document.xml inside it. This finds
+          // that one entry through the zip's own index and unpacks it with the browser's
+          // built-in DecompressionStream, so no library is loaded. Resolves with the XML.
+          function docxXml(buf) {
+            var v = new DataView(buf), end = buf.byteLength - 22, dec = new TextDecoder();
+            while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;          // the index's last record
+            if (end < 0) throw new Error('it is not a Word file');
+            var n = v.getUint16(end + 10, true), p = v.getUint32(end + 16, true);
+            for (var i = 0; i < n && p + 46 <= buf.byteLength && v.getUint32(p, true) === 0x02014b50; i++) {
+              var method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nameLen = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
+              if (dec.decode(new Uint8Array(buf, p + 46, nameLen)) === 'word/document.xml') {
+                var from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+                var packed = new Uint8Array(buf, from, size);
+                if (method === 0) return Promise.resolve(dec.decode(packed));
+                if (method !== 8) throw new Error('it is packed in a way this page cannot open');
+                if (typeof DecompressionStream !== 'function') throw new Error('this browser is too old to open Word files');
+                return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+              }
+              p += 46 + nameLen + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+            }
+            throw new Error('it has no document inside');
+          }
+          // The words in that XML, one line for each paragraph, in the order they are written.
+          // Text struck out by tracked changes is left out, and so is the second copy Word
+          // keeps of a text box for older programs.
+          function wordText(xml) {
+            var d = new DOMParser().parseFromString(xml, 'application/xml');
+            if (d.getElementsByTagName('parsererror').length) throw new Error('its text could not be read');
+            var W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006', out = [];
+            function skip(c) { return c.nodeType !== 1 || (c.namespaceURI === MC && c.localName === 'Fallback'); }
+            function para(p) {
+              var line = '', inside = [];
+              (function walk(node) {
+                for (var c = node.firstChild; c; c = c.nextSibling) {
+                  if (skip(c)) continue;
+                  var w = c.namespaceURI === W ? c.localName : '';
+                  if (w === 'p') inside.push(c);                       // a text box in this paragraph: its lines come after
+                  else if (w === 't') line += c.textContent;
+                  else if (w === 'tab') line += '\t';
+                  else if (w === 'br' || w === 'cr') line += '\n';
+                  else if (w !== 'delText' && w !== 'instrText') walk(c);
+                }
+              })(p);
+              out.push(line);
+              inside.forEach(para);
+            }
+            (function find(node) {
+              for (var c = node.firstChild; c; c = c.nextSibling) {
+                if (skip(c)) continue;
+                if (c.namespaceURI === W && c.localName === 'p') para(c); else find(c);
+              }
+            })(d.documentElement);
+            return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+          }
+          // The words of a file this page can read. Resolves with null for a kind it cannot.
+          function fileText(file) {
+            var ext = (/\.([A-Za-z0-9]+)$/.exec(file.name) || ['', ''])[1].toLowerCase();
+            if (ext === 'txt' || ext === 'md') return file.text().then(function (t) { return t.trim(); });
+            if (ext === 'docx') return file.arrayBuffer().then(docxXml).then(wordText);
+            return Promise.resolve(null);
+          }
+
+          function drawPend() {
+            pendEl.innerHTML = doc ? '<span class="pdoc"><span>' + esc(doc.file.name) + '</span><span class="sz">' + esc(fmtSize(doc.file.size)) + '</span><button type="button" id="file-drop" aria-label="Take ' + esc(doc.file.name) + ' off"' + (busy ? ' disabled' : '') + '>&times;</button></span>' : '';
+            fileBtn.textContent = doc ? 'Change the file' : 'Add a file';
+            fileBtn.disabled = busy;
+          }
+          function needLibrary() {
+            say(pstat, 'To add a file, open Our Library on this device once and put the password in. Then come back to this page.', true, { href:'documents.html', label:'Open Our Library' });
+          }
+          var KEPT = ' Paste the notes in the box as well. The file will be kept with the meeting.';
+          // A file was chosen. Nothing is added to Our Library yet, so a file taken off again
+          // leaves no trace.
+          function chosen(file) {
+            if (!file || busy) return;
+            var L = lib(), max = (L && L.MAX_BYTES) || 50 * 1048576;
+            if (!file.size) { say(pstat, file.name + ' is empty, so it was not added.', true); return; }
+            if (file.size > max) { say(pstat, file.name + ' is over 50 MB, which is the most Our Library takes, so it was not added.', true); return; }
+            var d = doc = { file:file, state:'reading', text:'', ref:null };
+            drawPend();
+            say(pstat, 'Reading ' + file.name + '…');
+            fileText(file).then(function (t) {
+              if (doc !== d) return;
+              d.state = 'kept';
+              if (t == null) say(pstat, 'Only Word and text files can be read here, and ' + file.name + ' is neither.' + KEPT);
+              else if (!t) say(pstat, 'No words were found in ' + file.name + '.' + KEPT);
+              else if (t.length > READ_MAX) say(pstat, file.name + ' is too long to be read in one go (' + count(t.split(/\s+/).length) + ' words). Paste the part that matters in the box. The whole file will be kept with the meeting.');
+              else { d.state = 'read'; d.text = t; say(pstat, 'Read ' + count(t.split(/\s+/).length) + ' words from ' + file.name + '. Press Add to the timeline to file the meeting from it.'); }
+            }, function (e) {
+              if (doc !== d) return;
+              d.state = 'kept';
+              say(pstat, file.name + ' could not be read: ' + ((e && e.message) || 'no reason given') + '.' + KEPT, true);
+            });
+          }
+          function dropFile() { if (busy || !doc) return; doc = null; drawPend(); say(pstat, ''); }
+
+          // Files the meeting: Claude reads the notes (what is in the box, or else the words of
+          // the file), then the file, if there is one, goes into Our Library, then the meeting
+          // is saved pointing at it. The file is added only once the notes have been read, so a
+          // meeting that could not be read leaves nothing behind. A step that failed is the
+          // only one repeated when the button is pressed again.
           function parse() {
-            var notes = (notesEl.value||'').trim(); if (!notes) { notesEl.focus(); return; }
-            parseBtn.disabled = true;
+            if (busy) return;
+            var d = doc, typed = (notesEl.value||'').trim();
+            if (d && d.state === 'reading') { say(pstat, 'Still reading ' + d.file.name + '. Press the button again in a moment.'); return; }
+            var notes = typed || (d && d.text) || '';
+            if (!notes) { if (d) say(pstat, 'There are no notes to read yet. Paste them in the box. The file will be kept with the meeting.', true); notesEl.focus(); return; }
+            if (d && !unlocked()) { needLibrary(); return; }
+            busy = true; parseBtn.disabled = true; drawPend();
             var reading;
             if (parsed && parsed.notes === notes) {
-              reading = Promise.resolve(parsed.result);     // already read; only the save failed last time
+              reading = Promise.resolve(parsed.result);     // already read; a later step failed last time
             } else {
-              say(pstat, 'Claude is reading the notes\u2026');
+              say(pstat, typed || !d ? 'Claude is reading the notes…' : 'Claude is reading ' + d.file.name + '…');
               reading = fetch('/api/parse-notes', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ notes: notes }) })
                 .then(function (r) {
                   return r.json().catch(function () { return {}; }).then(function (j) {
@@ -264,12 +412,29 @@
                 .then(function (j) { parsed = { notes: notes, result: j }; return j; });
             }
             reading.then(function (j) {
-              say(pstat, 'Saving it to the timeline\u2026');
-              return send({ action:'add', meeting:{ date: aiDateEl.value || today(), title: j.title||'', disc: j.discussed||'', decisions: j.decisions||[], actionItems: j.actionItems||[], prog:'', by: me(), source:'ai' } })
-                .then(function () { notesEl.value = ''; parsed = null; say(pstat, 'Added to the timeline.'); },
-                      function (e) { throw new Error('The notes were read, but saving failed. ' + e.message + ' Your notes are still here: press the button again and it will save without reading them a second time.'); });
+              if (!d || d.ref) return j;
+              var label = 'Adding ' + d.file.name + ' to Our Library';
+              say(pstat, label + '…');
+              return lib().upload(d.file, function (pct) { say(pstat, label + ': ' + pct + '%'); }).then(function (ref) { d.ref = ref; return j; }, function (e) {
+                throw new Error('The notes were read, but ' + d.file.name + ' could not be added to Our Library (' + ((e && e.message) || 'no reason given') + '), so nothing was saved. Press the button again: the notes will not be read a second time.');
+              });
+            }).then(function (j) {
+              say(pstat, 'Saving it to the timeline…');
+              var meeting = { date: aiDateEl.value || today(), title: j.title||'', disc: j.discussed||'', decisions: j.decisions||[], actionItems: j.actionItems||[], prog:'', by: me(), source:'ai' };
+              if (d) meeting.files = [{ path: d.ref.path, size: d.ref.size }];
+              return send({ action:'add', meeting: meeting })
+                .then(function () { notesEl.value = ''; parsed = null; if (doc === d) doc = null; say(pstat, d ? 'Added to the timeline, with ' + d.file.name + '.' : 'Added to the timeline.'); },
+                      function (e) {
+                        // 404 is the server saying the file is not in the Library (someone removed it in
+                        // the moment between adding and saving), so the next try adds it afresh.
+                        var again = !d ? ' Your notes are still here: press the button again and it will save without reading them a second time.'
+                          : e.status === 404 ? ' Press the button again and the file will be added again.'
+                          : ' Press the button again: the notes will not be read a second time, and the file is in Our Library already and will not be added twice.';
+                        if (d && e.status === 404) d.ref = null;
+                        throw new Error('The notes were read, but saving failed. ' + e.message + again);
+                      });
             }).catch(function (e) { say(pstat, e.message, true); })
-              .then(function () { parseBtn.disabled = false; });
+              .then(function () { busy = false; parseBtn.disabled = false; drawPend(); });
           }
           function addManual() {
             var disc = (mDiscEl.value||'').trim(), prog = (mProgEl.value||'').trim();
@@ -284,6 +449,9 @@
 
           parseBtn.addEventListener('click', parse);
           addBtn.addEventListener('click', addManual);
+          fileBtn.addEventListener('click', function () { if (busy) return; if (!unlocked()) { needLibrary(); return; } pickEl.click(); });
+          pickEl.addEventListener('change', function () { var f = pickEl.files && pickEl.files[0]; pickEl.value = ''; chosen(f); });
+          pendEl.addEventListener('click', function (e) { if (e.target && e.target.id === 'file-drop') dropFile(); });
           render(); load();
           setInterval(function () { if (!document.hidden) load(); }, 45000);
           document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });

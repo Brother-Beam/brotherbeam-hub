@@ -1,12 +1,20 @@
 {
   "entries": [
     {
+      "id": "meeting-file",
+      "at": "2026-12-07T00:03:00Z",
+      "title": "Add a meeting from its transcript file",
+      "what": "Meeting Minutes has Add a file. Choose the transcript as a Word or text file and Claude files the meeting from it. The file stays with the meeting: it shows under it as Document and opens in Our Library. Minutes now leave out the name of any person or business we are only thinking of approaching, because that page opens for anyone with the link. Those names stay in the transcript, behind the Library password.",
+      "suggestedBy": "Mike",
+      "resolves": []
+    },
+    {
       "id": "library-view",
       "at": "2026-12-06T06:40:00Z",
       "title": "See a file without downloading it",
       "what": "Our Library has View next to each file. Click it, or the file's name, and the file opens on the page: PDFs, pictures, videos, recordings, Word documents and text files. Close, or your browser's Back button, takes you back to the list. PowerPoint and Excel files cannot be shown and still download. On a phone a PDF opens in its own tab.",
-      "suggestedBy": "Mike",
-      "resolves": []
+      "suggestedBy": "Pat",
+      "resolves": ["fmxb90udj4ta4fo"]
     },
     {
       "id": "suggest-strip",
