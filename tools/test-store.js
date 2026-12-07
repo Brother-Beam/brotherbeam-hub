@@ -218,7 +218,7 @@ writeFile('tools/.mail-under-test.mjs', [
   'export async function sendMail(to, subject, html, text) { return globalThis.__mail.send(to, subject, html, text); }',
   'export async function sendWithin(to, subject, html, text) { return globalThis.__mail.send(to, subject, html, text); }',
 ].join('\n') + '\n');
-writeFile('tools/.blob-under-test.mjs', 'export async function list() { if (globalThis.__blobsBroken) throw new Error("blob store down"); return { blobs: globalThis.__blobs || [] }; }\n');
+writeFile('tools/.blob-under-test.mjs', 'export async function list(o) { if (globalThis.__blobsBroken) throw new Error("blob store down"); const all = globalThis.__blobs || []; return { blobs: (o && o.prefix) ? all.filter((b) => String(b.pathname).indexOf(o.prefix) === 0) : all }; }\n');
 globalThis.__blobs = [];
 const box = globalThis.__mail = {
   ready: false, fail: false, sent: [],
@@ -938,7 +938,33 @@ group('Files in posts, end to end');
   ok(r.body.files.some((f) => f.folder === '' && /^Other-/.test(f.pathname)) && r.body.files.every((f) => typeof f.folder === 'string'), 'and a loose file has an empty folder');
 
   r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'x', files: [{ path: 'Nope-AbCdEfGhIjKlMnOpQrStUvWx.pdf' }] });
-  eq(r.code, 404, 'a post carrying a document that is not in the Library is refused');
+  eq([r.code, r.body.gone], [404, { files: ['Nope-AbCdEfGhIjKlMnOpQrStUvWx.pdf'] }], 'a post carrying a document that is not in the Library is refused, and the reply says which');
+
+  // Linking what is already in the Library: a folder, and a file that was added days ago.
+  const VIS = 'Visuals for our principles', OLD = 'Other-ZyXwVuTsRqPoNmLkJiHgFeDc.pdf';
+  const sentBeforeLink = box.sent.length, postsBeforeLink = db['beam-progress'].value.messages.length;
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'The pictures for this are in the Library', re: thread, folders: [VIS], files: [{ path: OLD, size: 9 }] });
+  eq([r.code, r.body.post.folders, r.body.post.files], [201, [VIS], [{ path: OLD, name: 'Other.pdf', size: 9 }]], 'a post can link a folder in the Library and a file that was already there');
+  eq([box.sent.length - sentBeforeLink, /Document: Other\.pdf \(9 B\)\. Folder: Visuals for our principles\./.test(last().text)], [1, true], 'Mike is emailed about the post, and the email names the document and the folder');
+  await hit(bloblist, 'GET', null, { pw: 'scooter' });
+  eq(box.sent.length - sentBeforeLink, 1, 'and nothing in the linked folder is announced again as a new file');
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: '', re: thread, folders: [VIS] });
+  eq([r.code, r.body.post.text, r.body.post.files], [201, 'Linked a folder: ' + VIS, undefined], 'a folder can be linked with no words');
+  r = await hit(board, 'GET');
+  eq(r.body.messages.filter((m) => m.folders).map((m) => m.folders), [[VIS], [VIS]], 'and the board shows the folder on both posts to everyone');
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'x', re: thread, folders: ['No such folder'] });
+  eq([r.code, r.body.gone, /The folder “No such folder” is not in Our Library/.test(r.body.error)], [404, { folders: ['No such folder'] }, true], 'a folder that is not in the Library is refused by name, and the reply says which');
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'x', re: thread, folders: ['Visuals'] });
+  eq(r.code, 404, 'the start of a folder\'s name is not that folder');
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'x', re: thread, folders: ['Visuals for our principles/1 - Our principle-ZyXwVuTsRqPoNmLkJiHgFeDc.png'] });
+  eq(r.code, 400, 'a path is not a folder name');
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'x', re: thread, folders: [VIS], files: [{ path: 'Nope-AbCdEfGhIjKlMnOpQrStUvWx.pdf' }] });
+  eq([r.code, r.body.gone], [404, { files: ['Nope-AbCdEfGhIjKlMnOpQrStUvWx.pdf'] }], 'with a good folder and a missing document, the document is what is named');
+  eq(db['beam-progress'].value.messages.length - postsBeforeLink, 2, 'and none of the refused posts was saved');
+  globalThis.__blobsBroken = true;
+  r = await hit(board, 'POST', { action: 'post', by: 'Pat', text: 'folder, store down', re: thread, folders: [VIS] });
+  eq([r.code, /check the folder/.test(r.body.error)], [502, true], 'if the Library cannot be reached to check a folder, nothing is posted');
+  globalThis.__blobsBroken = false;
   r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'x', files: [{ path: '../secret' }] });
   eq(r.code, 400, 'a path the Library could not have made is refused');
   globalThis.__blobsBroken = true;

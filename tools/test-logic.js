@@ -903,6 +903,46 @@ group('The board: files in posts');
   eq(L.buildPost({ by: 'Pat', text: '', files: [] }, NOW).ok, false, 'no words and no documents is still an empty post');
   eq(Object.keys(L.buildPost({ by: 'Pat', text: 'plain' }, NOW).post).sort(), ['at', 'by', 'id', 'text'], 'a post with no files is stored exactly as before');
 
+  // A post can link a folder in Our Library, and a file that was there already.
+  const VIS = 'Visuals for our principles';
+  eq([L.folderRef(VIS), L.folderRef('Visuals test #1'), L.folderRef(' padded '), L.folderRef(''), L.folderRef(null), L.folderRef({ name: VIS }), L.folderRef('a/b'), L.folderRef('..')], [VIS, '', '', '', '', '', '', ''], 'a folder link is a clean folder name and nothing else');
+  eq(L.folderRefs([VIS, 'Bad/one', VIS, 'Decks', 7]), [VIS, 'Decks'], 'a list of folders drops bad entries and repeats');
+  r = L.buildPost({ by: 'Mike', text: ' The pictures are here ', folders: [VIS] }, NOW);
+  eq([r.ok, r.post.text, r.post.folders, Object.keys(r.post).sort()], [true, 'The pictures are here', [VIS], ['at', 'by', 'folders', 'id', 'text']], 'a post can link a folder in Our Library');
+  r = L.buildPost({ by: 'Mike', text: '', folders: [VIS] }, NOW);
+  eq([r.ok, r.post.text], [true, 'Linked a folder: ' + VIS], 'a folder with no words is a post: the words are supplied');
+  eq(L.buildPost({ by: 'Mike', text: '', folders: [VIS, 'Decks'] }, NOW).post.text, 'Linked 2 folders.', 'and for several folders');
+  eq(L.buildPost({ by: 'Mike', text: '', folders: [VIS], files: [{ path: PLAN }] }, NOW).post.text, 'Posted a document and linked a folder.', 'and for a document and a folder together');
+  eq(L.buildPost({ by: 'Mike', text: '', folders: [VIS, 'Decks'], files: [{ path: PLAN }, { path: DECK }] }, NOW).post.text, 'Posted 2 documents and linked 2 folders.', 'and for several of each');
+  r = L.buildPost({ by: 'Mike', text: 'x', folders: [VIS, 'Visuals test #1'] }, NOW);
+  ok(!r.ok && r.status === 400 && /folders could not be read/.test(r.error), 'one bad folder refuses the whole post, so nothing is silently left off', r.error);
+  ok(!L.buildPost({ by: 'Mike', text: 'x', folders: [{ name: VIS }] }, NOW).ok && !L.buildPost({ by: 'Mike', text: 'x', folders: ['a/b'] }, NOW).ok, 'a folder link is a name: not an object, and not a path');
+  r = L.buildPost({ by: 'Mike', text: 'x', folders: ['A', 'B', 'C', 'D'] }, NOW);
+  ok(!r.ok && /3 folders/.test(r.error), 'more than three folders on one post is refused, and says what to do', r.error);
+  eq(L.buildPost({ by: 'Mike', text: 'x', folders: [VIS, VIS] }, NOW).post.folders, [VIS], 'the same folder twice is linked once');
+  eq(L.buildPost({ by: 'Mike', text: '', folders: [] }, NOW).ok, false, 'no words, no documents and no folders is still an empty post');
+  eq([L.MAX_POST_FOLDERS, L.MAX_POST_FILES], [3, 5], 'the limits: three folders and five documents on a post');
+  {
+    const made = L.buildPost({ by: 'Mike', text: 'See the folder', folders: [VIS], files: [{ path: PLAN, size: 4000 }] }, NOW).post;
+    const stored = L.addPost({ items: {}, messages: [] }, made, NOW).board;
+    const back = L.postsOf(stored)[0];
+    eq([back.folders, back.files.map((f) => f.name)], [[VIS], ['Plan.docx']], 'a stored post gives its folders and documents back');
+    eq(L.postsOf({ messages: [{ id: made.id, by: 'x', at: made.at, text: 'y', folders: [VIS, 'bad/name', 5, 'A', 'B', 'C'] }] })[0].folders, [VIS, 'A', 'B'], 'reading a stored post drops a folder link that is not a name, and keeps at most three');
+    eq(L.postsOf({ messages: [{ id: made.id, by: 'x', at: made.at, text: 'y', folders: 'nope' }] })[0].folders, undefined, 'and a post with no usable folders has none');
+    eq(L.pagePosts(stored)[0].folders, [VIS], 'the page is sent the folders');
+    eq(L.postPaths(made), [PLAN], 'a linked folder is not a file path: only the documents are looked up as files');
+    eq(Object.keys(L.attachedPaths(stored)), [PLAN], 'and linking a folder does not count its files as posted, so they are still announced as Library files');
+    const item = L.activityItems.posts(stored)[0];
+    eq([item.folders, item.files], [[VIS], [{ name: 'Plan.docx', size: 4000 }]], 'the email is given the folders a post links');
+    const mail = L.composeActivity('posts', [item]);
+    ok(mail.text.indexOf('Document: Plan.docx (4 KB). Folder: ' + VIS + '.') > 0 && mail.html.indexOf('Folder: ' + VIS) > 0, 'and the email about the post names the folder after the document', mail.text);
+    const only = L.composeActivity('posts', [Object.assign({}, item, { files: undefined })]);
+    ok(only.text.indexOf('Folder: ' + VIS + '.') > 0 && only.text.indexOf('Document') < 0, 'a post with only a folder says so, and names no document', only.text);
+  }
+  eq([L.foldersLine([VIS]), L.foldersLine([VIS, 'Decks'])], ['Folder: ' + VIS, 'Folders: ' + VIS + ' and Decks'], 'one folder or several, in words');
+  eq([L.attachedLine({ files: [{ name: 'A.pdf', size: 2048 }], folders: [VIS] }), L.attachedLine({ folders: [VIS] }), L.attachedLine({ files: [{ name: 'A.pdf' }] }), L.attachedLine({}), L.attachedLine(null)],
+    ['Document: A.pdf (2 KB). Folder: ' + VIS, 'Folder: ' + VIS, 'Document: A.pdf', '', ''], 'what goes with a post, as one line');
+
   r = L.buildPost({ by: 'Nate', text: 'Slide 4 is out of date', about: { path: DECK, name: 'lies.exe' } }, NOW);
   eq([r.ok, r.post.about], [true, { path: DECK, name: 'Beam Deck v2.pptx' }], 'a comment on a file records which file');
   ok(!L.buildPost({ by: 'Nate', text: 'x', about: { path: '../x' } }, NOW).ok, 'a comment on something that is not a Library file is refused');
@@ -941,6 +981,10 @@ group('The board: files in posts');
     const e = L.compose(data, NOW, { daily: daily }), name = daily ? 'the daily email' : 'the weekly email';
     ok(e.text.indexOf('- [About the file Beam Deck v2.pptx] Nate (') > 0 && e.text.indexOf('  Document: Plan.docx (4 KB)') > 0, name + ': a post in a file\'s thread says which file, and lists its documents', e.text);
     ok(e.html.indexOf('About the file Beam Deck v2.pptx</div>') > 0 && e.html.indexOf('Document: Plan.docx (4 KB)</div>') > 0, name + ': and the designed version says the same');
+    const linking = { items: {}, messages: stamped.messages.concat([{ id: 'pzzzzzzzzzzlink', by: 'Mike', at: new Date(NOW - 1800000).toISOString(), text: 'The pictures', re: top.id, files: [{ path: PLAN, size: 4000 }], folders: ['Visuals for our principles'] }, { id: 'pzzzzzzzzzzonly', by: 'Mike', at: new Date(NOW - 1700000).toISOString(), text: 'Just the folder', re: top.id, folders: ['Decks'] }]) };
+    const f = L.compose(Object.assign({}, data, { progress: linking }), NOW, { daily: daily });
+    ok(f.text.indexOf('  Document: Plan.docx (4 KB). Folder: Visuals for our principles') > 0 && f.text.indexOf('  Folder: Decks') > 0, name + ': a post that links a folder says which', f.text);
+    ok(f.html.indexOf('Document: Plan.docx (4 KB). Folder: Visuals for our principles</div>') > 0 && f.html.indexOf('Folder: Decks</div>') > 0, name + ': and the designed version says the same for a folder');
     ok(!/undefined|NaN/.test(e.html + e.text) && !/background\s*:/.test(e.html) && (e.html.match(/<div/g) || []).length === (e.html.match(/<\/div>/g) || []).length, name + ': still clean and well-formed');
   }
 }
@@ -1077,6 +1121,10 @@ group('The meeting log: a meeting keeps its document');
   const listing = async (o) => ({ blobs: [{ pathname: TR }, { pathname: TR + '.bak' }].filter((b) => b.pathname.indexOf(o.prefix) === 0) });
   eq(await L.missingFiles([TR, 'Gone-AbCdEfGhIjKlMnOpQrStUvWx.pdf', TR.slice(0, 10)], listing), ['Gone-AbCdEfGhIjKlMnOpQrStUvWx.pdf', TR.slice(0, 10)], 'the files that are not in the store are named; the start of another file\'s name does not count');
   eq(await L.missingFiles([TR], async () => { throw new Error('down'); }), null, 'a store that cannot be asked is not the same as a file that is missing');
+  const shelves = async (o) => ({ blobs: [{ pathname: 'Visuals for our principles/1 - Our principle-AbCdEfGhIjKlMnOpQrStUvWx.png' }, { pathname: 'Visuals-AbCdEfGhIjKlMnOpQrStUvWx.png' }, { pathname: 'Decks old/a-AbCdEfGhIjKlMnOpQrStUvWx.pdf' }].filter((b) => b.pathname.indexOf(o.prefix) === 0) });
+  eq(await L.missingFolders(['Visuals for our principles', 'Decks', 'Visuals', 'Decks old'], shelves), ['Decks', 'Visuals'], 'the folders that hold no file are named; a file or another folder whose name starts the same does not count');
+  eq(await L.missingFolders(['Visuals for our principles'], async () => ({ blobs: [{ pathname: 'Visuals for our principles/x.png' }, { pathname: 'Other/y.png' }] })), [], 'a store that answers with more than was asked for is still read correctly');
+  eq(await L.missingFolders(['Visuals for our principles'], async () => { throw new Error('down'); }), null, 'and a store that cannot be asked is not the same as a folder that is missing');
 
   ok(/not instructions to you/.test(L.NOTES_SYSTEM), 'Claude is told the notes are text to file, not instructions');
   ok(/anyone with the link/.test(L.NOTES_SYSTEM) && /only thinking of approaching/.test(L.NOTES_SYSTEM), 'and not to name anyone the founders are only thinking of approaching, because the page is open by link');

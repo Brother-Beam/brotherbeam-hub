@@ -2,12 +2,14 @@
 // Message Board's posts.
 //
 //   GET  /api/board                                       -> { items, messages, people, updatedAt }
-//   POST /api/board { action: 'post', by, text, re?, about?, files?, tags?, urgent? }  -> { ok, board, post }
+//   POST /api/board { action: 'post', by, text, re?, about?, files?, folders?, tags?, urgent? }  -> { ok, board, post }
 //        re      the id of the post being answered: the new post is filed in that topic
 //        about   { path }: the file in Our Library this is a comment on. It opens that file's
 //                thread, or joins it if the file already has one (one thread per file)
-//        files   [{ path, size? }]: documents posted with it, already added to the Library.
+//        files   [{ path, size? }]: documents posted with it. Each is a file in the Library:
+//                one the page added just before posting, or one that was there already.
 //                With documents, text may be left empty
+//        folders ['Folder name']: Library folders the post links. Names only
 //        tags    who it is for, e.g. ['nate']: that person gets an email about it
 //        urgent  true to email all three of us about it
 //   POST /api/board { action: 'status', id, status, by }  -> { ok, board }
@@ -29,9 +31,11 @@
 // be added; a status change touches one step and nothing else.
 //
 // Files. A post only ever points at files in Our Library (the private Blob store), by
-// their storage path. Before a post that points at any is saved, each path is looked up in
-// the store: a file that is not there is refused out loud, and so is a store that cannot be
-// reached. The Library page counts a file's comments, and links to them, from GET.
+// their storage path, and at folders there by name. Before a post that points at any is
+// saved, each is looked up in the store: a file or folder that is not there is refused out
+// loud (404, with gone: { files } or gone: { folders } saying which, so the page can take
+// exactly those off the post), and so is a store that cannot be reached. The Library page
+// counts a file's comments, and links to them, from GET.
 //
 // Email. Mike is told about every post that is not his own. A post that tags Nate or Pat,
 // or is sent to all three, is also put in the outbox for them (api/outbox.js); nothing
@@ -42,7 +46,7 @@
 // live site without leaving a trace on the founders' board. In the sandbox only, the
 // action 'reset' empties it again.
 import { list } from '@vercel/blob';
-import { bodyOf, boardOf, pagePosts, people, buildPost, addPost, postPaths, missingFiles, baseName, buildStatus, setStatus, stepIds, fits, activityItems, roadmapTitles } from './_lib/logic.js';
+import { bodyOf, boardOf, pagePosts, people, buildPost, addPost, postPaths, missingFiles, missingFolders, baseName, buildStatus, setStatus, stepIds, fits, activityItems, roadmapTitles } from './_lib/logic.js';
 import { kvGet, kvUpdate, loadSiteJson, storeReady } from './_lib/store.js';
 import { alertActivity, alertState } from './_lib/alerts.js';
 import { nameTopics, titlesReady } from './_lib/titles.js';
@@ -85,7 +89,13 @@ export default async function handler(req, res) {
       if (paths.length) {
         const gone = await missingFiles(paths, list);
         if (gone === null) { res.status(502).json({ error: 'Could not reach Our Library to check the file, so this was not posted. Try again in a moment.' }); return; }
-        if (gone.length) { res.status(404).json({ error: '“' + baseName(gone[0]) + '” is not in Our Library any more, so this was not posted.' }); return; }
+        if (gone.length) { res.status(404).json({ error: '“' + baseName(gone[0]) + '” is not in Our Library any more, so this was not posted.', gone: { files: gone } }); return; }
+      }
+      const dirs = made.post.folders || [];
+      if (dirs.length) {
+        const gone = await missingFolders(dirs, list);
+        if (gone === null) { res.status(502).json({ error: 'Could not reach Our Library to check the folder, so this was not posted. Try again in a moment.' }); return; }
+        if (gone.length) { res.status(404).json({ error: 'The folder “' + gone[0] + '” is not in Our Library any more, so this was not posted.', gone: { folders: gone } }); return; }
       }
       let out = {};
       const saved = await kvUpdate(key, function (v) { out = addPost(boardOf(v), made.post, now); return out.board; });

@@ -315,6 +315,7 @@ export const activityItems = {
       if (title) x.title = title;
       if (byId[x.topic] && byId[x.topic].about) x.about = byId[x.topic].about.name;
       if (m.files) x.files = m.files.map(function (f) { const o = { name: f.name }; if (f.size != null) o.size = f.size; return o; });
+      if (m.folders) x.folders = m.folders.slice();
       if (m.re) x.re = { by: byId[m.re].by, text: byId[m.re].text };
       if (m.tags) x.tags = m.tags;
       if (m.urgent) x.urgent = true;
@@ -422,6 +423,18 @@ export function docsLine(files) {
   return (list.length === 1 ? 'Document: ' : 'Documents: ') + joinAnd(list);
 }
 
+// "Folder: Visuals for our principles", or "Folders: A and B": the Library folders a post links.
+export function foldersLine(folders) {
+  const list = (folders || []).filter(Boolean);
+  return (list.length === 1 ? 'Folder: ' : 'Folders: ') + joinAnd(list);
+}
+// Everything from Our Library that goes with one post, as one line: its documents, then the
+// folders it links. '' when it has neither.
+export function attachedLine(x) {
+  const p = x || {};
+  return [p.files && p.files.length ? docsLine(p.files) : '', p.folders && p.folders.length ? foldersLine(p.folders) : ''].filter(Boolean).join('. ');
+}
+
 const ACTIVITY_MAIL = {
   posts: { tag: 'board', path: '/board.html', button: 'Open the board' },
   statuses: { tag: 'roadmap', path: '/progress.html', button: 'Open the roadmap' },
@@ -457,7 +470,7 @@ export function composeActivity(kind, pending, ctx) {
       const bits = [];
       if (x.about) bits.push('About the file ' + x.about + '.');
       else if (x.title) bits.push('Topic: ' + x.title + (/[.?!]$/.test(x.title) ? '' : '.'));
-      if (x.files && x.files.length) bits.push(docsLine(x.files) + '.');
+      if (attachedLine(x)) bits.push(attachedLine(x) + '.');
       if (x.re) bits.push('In reply to ' + who2(x.re) + ': “' + clip(x.re.text, 90) + '”');
       if (x.urgent) bits.push('Sent to all three of us.');
       else if (tagged(x).length) bits.push('Tagged: ' + joinAnd(tagged(x)) + '.');
@@ -617,7 +630,10 @@ function isDay(d) { return /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !isNaN
 //   re      the id of the post that opened the topic this one replies in
 //   about   the file in Our Library this topic is about: { path, name }. Only on a post that
 //           opens a topic. That topic is the file's thread, and there is one per file
-//   files   documents posted with it: [{ path, name, size? }], each one a file in the Library
+//   files   documents posted with it: [{ path, name, size? }], each one a file in the Library.
+//           One may have been added with the post, or been in the Library already
+//   folders the Library folders it links: ['Visuals for our principles']. Names only: a folder
+//           is whatever files are in it on the day the link is clicked
 //   tags    who it is for: founder keys, for example ['nate']
 //   urgent  true when it was sent to all three of us
 // Beside the posts, only once there is something to keep (see "topic titles" below):
@@ -672,6 +688,19 @@ export function fileRefs(list) {
   });
   return out;
 }
+// The folders a post links, as the Library names them: bad ones and repeats dropped. A name
+// is only kept if it is already clean (folderName would not change it), so a link can never
+// carry anything a folder could not be called.
+export const MAX_POST_FOLDERS = 3;   // folders linked on one post
+export function folderRef(x) { return (typeof x === 'string' && x && folderName(x) === x) ? x : ''; }
+export function folderRefs(list) {
+  const out = [], seen = {};
+  (Array.isArray(list) ? list : []).forEach(function (x) {
+    const d = folderRef(x);
+    if (d && !seen[d]) { seen[d] = 1; out.push(d); }
+  });
+  return out;
+}
 // Every Library path one post points at, so the endpoint can check the files are there.
 export function postPaths(post) {
   const p = post || {};
@@ -716,6 +745,19 @@ export async function missingFiles(paths, list) {
       return ((r && r.blobs) || []).some(function (b) { return b.pathname === p; });
     }));
     return paths.filter(function (p, i) { return !found[i]; });
+  } catch (e) {
+    return null;
+  }
+}
+// The same for folders: which of these names is not a folder in the store, meaning no file
+// sits under it. Resolves with null if the store could not be asked.
+export async function missingFolders(names, list) {
+  try {
+    const found = await Promise.all(names.map(async function (d) {
+      const r = await list({ prefix: d + '/', limit: 5 });
+      return ((r && r.blobs) || []).some(function (b) { return fileFolder(b.pathname) === d; });
+    }));
+    return names.filter(function (d, i) { return !found[i]; });
   } catch (e) {
     return null;
   }
@@ -829,6 +871,8 @@ export function postsOf(board) {
     if (about) p.about = { path: about.path, name: about.name };
     const files = fileRefs(m.files).slice(0, MAX_POST_FILES);
     if (files.length) p.files = files;
+    const folders = folderRefs(m.folders).slice(0, MAX_POST_FOLDERS);
+    if (folders.length) p.folders = folders;
     const tags = (Array.isArray(m.tags) ? m.tags : []).filter(function (k) { return !!founderName(k); });
     if (tags.length) p.tags = tags;
     if (m.urgent === true) p.urgent = true;
@@ -866,15 +910,28 @@ export function tagsFor(picked, text, by) {
 // Turns what the page sent into a post, or says exactly why it cannot. body.re is the id of
 // the post being answered, body.tags who it is for, body.urgent whether to email all three.
 // body.about is the Library file the post is about (it opens that file's thread, or joins
-// it), and body.files the documents posted with it. A post may be documents and no words.
+// it), body.files the documents posted with it (added with the post, or already in the
+// Library), and body.folders the Library folders it links. A post may be documents or folders
+// and no words.
+function wordless(files, folders) {
+  const docs = files.length === 1 ? 'a document' : files.length + ' documents';
+  const dirs = folders.length === 1 ? 'a folder' : folders.length + ' folders';
+  if (files.length && folders.length) return 'Posted ' + docs + ' and linked ' + dirs + '.';
+  if (folders.length) return folders.length === 1 ? 'Linked a folder: ' + folders[0] : 'Linked ' + dirs + '.';
+  return files.length === 1 ? 'Posted a document: ' + files[0].name : 'Posted ' + docs + '.';
+}
 export function buildPost(body, nowMs) {
   const b = bodyOf(body);
   const sent = Array.isArray(b.files) ? b.files : [];
   if (sent.some(function (x) { return !fileRef(x); })) return { ok: false, status: 400, error: 'One of the documents could not be read. Take it off the post and add it again.' };
   const files = fileRefs(sent);
   if (files.length > MAX_POST_FILES) return { ok: false, status: 400, error: 'A post can carry ' + MAX_POST_FILES + ' documents. Put the rest in a reply.' };
+  const sentFolders = Array.isArray(b.folders) ? b.folders : [];
+  if (sentFolders.some(function (x) { return !folderRef(x); })) return { ok: false, status: 400, error: 'One of the folders could not be read. Take it off the post and link it again.' };
+  const folders = folderRefs(sentFolders);
+  if (folders.length > MAX_POST_FOLDERS) return { ok: false, status: 400, error: 'A post can link ' + MAX_POST_FOLDERS + ' folders. Put the rest in a reply.' };
   let text = tidy(b.text);
-  if (!text && files.length) text = files.length === 1 ? 'Posted a document: ' + files[0].name : 'Posted ' + files.length + ' documents.';
+  if (!text && (files.length || folders.length)) text = wordless(files, folders);
   if (!text) return { ok: false, status: 400, error: 'Write your update first.' };
   if (text.length > MAX_TEXT) return { ok: false, status: 400, error: 'That is ' + text.length + ' characters. Keep a post under ' + MAX_TEXT + ', or split it into two.' };
   const post = { id: newPostId(nowMs), by: who(b.by), at: new Date(nowMs).toISOString(), text: text };
@@ -887,6 +944,7 @@ export function buildPost(body, nowMs) {
     post.about = { path: about.path, name: about.name };
   }
   if (files.length) post.files = files;
+  if (folders.length) post.folders = folders;
   const tags = tagsFor(b.tags, text, post.by);
   if (tags.length) post.tags = tags;
   if (b.urgent === true) post.urgent = true;
@@ -1343,7 +1401,7 @@ export function compose(data, nowMs, opts) {
     body += section('On the board', shown.map(function (p) {
       return block((p.aboutFile || p.topicTitle ? '<div style="' + P + 'font-size:12px;line-height:1.5;color:' + C.muted + ';margin-bottom:3px;">' + (p.aboutFile ? 'About the file ' + esc(p.aboutFile) : 'Topic: ' + esc(p.topicTitle)) + '</div>' : '')
         + '<div style="' + P + 'font-size:14px;line-height:1.55;color:' + C.ink + ';"><b style="font-weight:600;">' + esc(p.by || 'someone') + '</b> <span style="color:' + C.faint + ';">&middot; ' + (p.reBy ? 'replying to ' + esc(p.reBy) + ' &middot; ' : '') + esc(dayShort(p.t)) + '</span><br>' + esc(clip(p.text, 280)) + '</div>'
-        + (p.files && p.files.length ? '<div style="' + P + 'font-size:12px;line-height:1.5;color:' + C.muted + ';margin-top:4px;">' + esc(docsLine(p.files)) + '</div>' : '')
+        + (attachedLine(p) ? '<div style="' + P + 'font-size:12px;line-height:1.5;color:' + C.muted + ';margin-top:4px;">' + esc(attachedLine(p)) + '</div>' : '')
         + '<div style="' + P + 'font-size:12px;margin-top:5px;"><a href="' + SITE + '/board.html#' + esc(p.topic) + '" style="color:' + C.accent + ';text-decoration:none;">Open this topic</a></div>');
     }).join('') + more(s.posts.length - shown.length, 'the Message Board'));
   }
@@ -1421,7 +1479,7 @@ export function compose(data, nowMs, opts) {
     T.push('', 'ON THE BOARD');
     s.posts.slice(0, 8).forEach(function (p) {
       T.push('- ' + (p.aboutFile ? '[About the file ' + p.aboutFile + '] ' : p.topicTitle ? '[' + p.topicTitle + '] ' : '') + (p.by || 'someone') + (p.reBy ? ', replying to ' + p.reBy : '') + ' (' + dayShort(p.t) + '): ' + clip(p.text, 280));
-      if (p.files && p.files.length) T.push('  ' + docsLine(p.files));
+      if (attachedLine(p)) T.push('  ' + attachedLine(p));
       T.push('  Open this topic: ' + SITE + '/board.html#' + p.topic);
     });
     if (s.posts.length > 8) T.push('  + ' + (s.posts.length - 8) + ' more');
