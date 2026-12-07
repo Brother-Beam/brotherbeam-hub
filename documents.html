@@ -53,6 +53,9 @@
       .drop .big { font-size:16px; font-weight:500; }
       .drop .small { font-size:12.5px; color:var(--muted); margin-top:6px; }
       .drop .plus { font-size:26px; font-weight:300; color:var(--accent); line-height:1; margin-bottom:10px; }
+      .drop .or { margin-top:14px; }
+      .drop .chip { font:inherit; font-size:11px; font-weight:500; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); background:transparent; border:1px solid var(--line); border-radius:999px; padding:7px 15px; cursor:pointer; }
+      .drop .chip:hover { border-color:var(--accent); }
       .status { margin-top:12px; font-size:12.5px; color:var(--muted); min-height:18px; letter-spacing:.02em; }
       .status.err { color:var(--warn); }
       .pbar { height:4px; background:var(--soft); border-radius:999px; overflow:hidden; margin-top:10px; display:none; }
@@ -75,6 +78,22 @@
       .file .rm { font-size:17px; line-height:1; color:var(--faint); background:none; border:0; cursor:pointer; padding:2px 4px; }
       .file .rm:hover { color:var(--warn); }
       .empty { color:var(--faint); font-size:13px; padding:8px 0; }
+
+      /* A folder: one line with its name and how many files are in it. Click it and it opens
+         to show them. */
+      .list .k.sec { margin-top:28px; }
+      .fold { margin-top:10px; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); }
+      .fold > summary { display:flex; align-items:center; gap:12px; padding:14px 16px; cursor:pointer; list-style:none; border-radius:8px; }
+      .fold > summary::-webkit-details-marker { display:none; }
+      .fold > summary::before { content:""; flex:none; width:7px; height:7px; margin:0 2px 0 3px; border-right:1.5px solid var(--muted); border-bottom:1.5px solid var(--muted); transform:rotate(-45deg); transition:transform .15s ease; }
+      .fold[open] > summary::before { transform:rotate(45deg); }
+      .fold > summary:hover .fn { color:var(--accent); }
+      .fold .fn { flex:1 1 auto; min-width:0; font-size:14.5px; font-weight:500; overflow-wrap:anywhere; }
+      .fold .fm { flex:none; font-size:11.5px; color:var(--faint); letter-spacing:.03em; white-space:nowrap; }
+      .fold .in { padding:0 12px 12px; }
+      .fold .in .file { margin-top:8px; box-shadow:none; background:var(--paper); }
+      .fold .in .file:first-child { margin-top:0; }
+      .fold .in .file.flash { background:color-mix(in srgb, var(--accent) 6%, var(--surface)); }
 
       /* A file shown on the page (View). The panel covers the window; the file sits under a
          dark bar with its name, Comment, Download and Close. */
@@ -142,20 +161,21 @@
 
     <div class="wrap">
       <h1>Our Library</h1>
-      <p class="sub">Our shared files: decks, resumes, the business case, workshop notes, anything the three of us should have in one place. Drop a file to add it. <b style="color:var(--ink);font-weight:500">View</b> shows a file here on the page, with nothing to download. <b style="color:var(--ink);font-weight:500">Comment</b> under a file opens its thread on the Message Board, where the three of us can talk about it. This page is private: only someone with the password can open or download what is here.</p>
+      <p class="sub">Our shared files: decks, resumes, the business case, workshop notes, anything the three of us should have in one place. Drop a file to add it, or drop a folder to add everything in it under the folder&rsquo;s name. <b style="color:var(--ink);font-weight:500">View</b> shows a file here on the page, with nothing to download. <b style="color:var(--ink);font-weight:500">Comment</b> under a file opens its thread on the Message Board, where the three of us can talk about it. This page is private: only someone with the password can open or download what is here.</p>
 
       <div class="drop" id="drop">
         <input type="file" id="picker" style="display:none" multiple />
+        <input type="file" id="fpicker" style="display:none" webkitdirectory multiple />
         <div class="plus">+</div>
         <div class="big">Add a document</div>
-        <div class="small">Click to choose, or drag a file here. Up to 50&nbsp;MB.</div>
+        <div class="small">Click to choose, or drag a file or a folder here. Up to 50&nbsp;MB a file.</div>
+        <div class="or" id="folder-or"><button type="button" class="chip" id="folder-btn">Add a folder</button></div>
       </div>
       <div class="pbar" id="pbar"><div class="fill" id="pfill"></div></div>
       <div class="status" id="status"></div>
 
       <div class="list">
-        <p class="k">Files</p>
-        <div id="files"><div class="empty">Loading&hellip;</div></div>
+        <div id="files"><p class="k">Files</p><div class="empty">Loading&hellip;</div></div>
       </div>
 
       <p class="foot">Beam &middot; shared across the three of us</p>
@@ -184,7 +204,7 @@
       }
 
       function start() {
-        var drop = document.getElementById('drop'), picker = document.getElementById('picker');
+        var drop = document.getElementById('drop'), picker = document.getElementById('picker'), fpicker = document.getElementById('fpicker');
         var statusEl = document.getElementById('status'), filesEl = document.getElementById('files');
         var pbar = document.getElementById('pbar'), pfill = document.getElementById('pfill');
 
@@ -248,6 +268,8 @@
           try { want = decodeURIComponent(h.slice(3)); } catch (e) {}
           filesEl.querySelectorAll('.file').forEach(function (r) { if (r.getAttribute('data-path') === want) row = r; });
           if (!row) { setStatus('That file is no longer in Our Library.', true); return; }
+          var inFold = row.closest('details');
+          if (inFold) inFold.open = true;
           row.scrollIntoView({ block: 'center' });
           row.classList.add('flash');
           setTimeout(function () { row.classList.remove('flash'); }, 2600);
@@ -471,17 +493,8 @@
             .then(function (j) {
               var files = (j && j.files) || [];
               byPath = {}; files.forEach(function (f) { byPath[f.pathname] = f; }); listed = true;
-              if (!files.length) { filesEl.innerHTML = '<div class="empty">No documents yet. Add the first one above.</div>'; spot(); syncView(); return; }
-              filesEl.innerHTML = files.map(function (f) {
-                var nm = baseName(f.pathname);
-                var dl = dlUrl(f.pathname, nm);
-                // A file that can be shown opens on the page from its name and from View; one that cannot only downloads.
-                return '<div class="file" data-path="' + esc(f.pathname) + '"><div><div class="nm">' + (f.view ? viewLink(f, '', nm) : '<a href="' + esc(dl) + '">' + esc(nm) + '</a>') + '</div>'
-                  + '<div class="meta">' + esc(fmtSize(f.size)) + ' &middot; ' + esc(fmtDate(f.uploadedAt)) + '</div>'
-                  + '<div class="talk">' + talkHtml(f.pathname) + '</div></div>'
-                  + '<div class="acts">' + (f.view ? viewLink(f, 'dl', 'View') : '') + '<a class="dl" href="' + esc(dl) + '">Download</a>'
-                  + '<button class="rm" title="Remove" data-url="' + esc(f.url) + '" data-name="' + esc(nm) + '" data-path="' + esc(f.pathname) + '">&times;</button></div></div>';
-              }).join('');
+              if (!files.length) { filesEl.innerHTML = '<p class="k">Files</p><div class="empty">No documents yet. Add the first one above.</div>'; spot(); syncView(); return; }
+              filesEl.innerHTML = listHtml(files);
               filesEl.querySelectorAll('.rm').forEach(function (b) {
                 b.addEventListener('click', function () { removeFile(b.getAttribute('data-url'), b.getAttribute('data-name'), b.getAttribute('data-path')); });
               });
@@ -489,8 +502,53 @@
               syncView();
               loadTalk();
             })
-            .catch(function (e) { filesEl.innerHTML = '<div class="empty">Could not load the file list (' + esc(e.message) + '). The Blob store may not be set up yet.</div>'; });
+            .catch(function (e) { filesEl.innerHTML = '<p class="k">Files</p><div class="empty">Could not load the file list (' + esc(e.message) + '). The Blob store may not be set up yet.</div>'; });
         }
+
+        // ---------------------------------------------------------------- The list, with its folders
+        // A file's folder is the first part of its path, and the server says which it is
+        // ("folder" on each listed file; '' for a file in none). Folders come first, the one
+        // added to most recently at the top, each closed until it is clicked. A folder is only
+        // the files in it: removing its last file is what removes it.
+        var openFolders = {};                 // the folders that are open, by name, kept while the list is drawn again
+        function rowHtml(f) {
+          var nm = baseName(f.pathname);
+          var dl = dlUrl(f.pathname, nm);
+          // A file that can be shown opens on the page from its name and from View; one that cannot only downloads.
+          return '<div class="file" data-path="' + esc(f.pathname) + '"><div><div class="nm">' + (f.view ? viewLink(f, '', nm) : '<a href="' + esc(dl) + '">' + esc(nm) + '</a>') + '</div>'
+            + '<div class="meta">' + esc(fmtSize(f.size)) + ' &middot; ' + esc(fmtDate(f.uploadedAt)) + '</div>'
+            + '<div class="talk">' + talkHtml(f.pathname) + '</div></div>'
+            + '<div class="acts">' + (f.view ? viewLink(f, 'dl', 'View') : '') + '<a class="dl" href="' + esc(dl) + '">Download</a>'
+            + '<button class="rm" title="Remove" data-url="' + esc(f.url) + '" data-name="' + esc(nm) + '" data-path="' + esc(f.pathname) + '">&times;</button></div></div>';
+        }
+        // Inside a folder the files go by name, so "2 …" follows "1 …" and "10 …" follows "9 …".
+        function byName(a, b) { return baseName(a.pathname).localeCompare(baseName(b.pathname), undefined, { numeric: true, sensitivity: 'base' }); }
+        function listHtml(files) {
+          var loose = [], inside = {}, order = [];
+          files.forEach(function (f) {
+            var d = f.folder || '';
+            if (!d) { loose.push(f); return; }
+            if (!inside[d]) { inside[d] = []; order.push(d); }      // the files come newest first, so the folders do too
+            inside[d].push(f);
+          });
+          var html = '';
+          if (order.length) {
+            html += '<p class="k">Folders</p>' + order.map(function (d) {
+              var n = inside[d].length;
+              return '<details class="fold" data-folder="' + esc(d) + '"' + (openFolders[d] ? ' open' : '') + '><summary><span class="fn">' + esc(d) + '</span>'
+                + '<span class="fm">' + n + (n === 1 ? ' file' : ' files') + ' &middot; ' + esc(fmtDate(inside[d][0].uploadedAt)) + '</span></summary>'
+                + '<div class="in">' + inside[d].slice().sort(byName).map(rowHtml).join('') + '</div></details>';
+            }).join('');
+          }
+          html += '<p class="k' + (order.length ? ' sec' : '') + '">Files</p>'
+            + (loose.length ? loose.map(rowHtml).join('') : '<div class="empty">Every file here is in a folder.</div>');
+          return html;
+        }
+        // "toggle" does not travel up the page, so it is caught on its way down.
+        filesEl.addEventListener('toggle', function (e) {
+          var d = e.target;
+          if (d && d.classList && d.classList.contains('fold')) openFolders[d.getAttribute('data-folder')] = d.open;
+        }, true);
 
         function removeFile(url, name, path) {
           var talked = talk && (talk.threads[path] || talk.posted[path]);
@@ -501,32 +559,139 @@
             .catch(function (e) { setStatus('Could not remove it (' + e.message + ').', true); });
         }
 
-        async function doUpload(file) {
-          if (!file) return;
-          pbar.classList.add('on'); pfill.style.width = '0%';
-          setStatus('Uploading ' + file.name + '…');
+        // ---------------------------------------------------------------- Adding files, and folders of them
+        // Everything that is added goes through addAll: one file, several, or a folder. A job
+        // is one file and the folder it goes in ('' for none). hub.js holds the one way a file
+        // is added (BeamLibrary.upload), so this page, the Message Board and Meeting Minutes do
+        // it the same.
+        var MAX_FOLDER_FILES = 100;           // the most one folder can bring in; api/_lib/logic.js holds the same number
+        var JUNK = /^\.|^~\$|^(Thumbs\.db|desktop\.ini)$/i;     // what a computer keeps in a folder for itself
+        var busy = false;
+        function lib() { return window.BeamLibrary; }
+        function job(file, folder) { return { file: file, folder: folder || '' }; }
+        function count(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+        function names(list) { return list.length > 3 ? list.slice(0, 3).join(', ') + ' and ' + (list.length - 3) + ' more' : list.join(', '); }
+        // Whether this folder already holds a file of this name and size: dropping the same
+        // folder a second time then adds only what is not there yet.
+        function inFolder(folder, name, size) {
+          return Object.keys(byPath).some(function (p) { var f = byPath[p]; return f.folder === folder && baseName(f.pathname) === name && f.size === size; });
+        }
+        async function addAll(jobs) {
+          if (busy) { setStatus('Still adding the last ones. Wait for them to finish.', true); return; }
+          if (!lib()) { setStatus('The page has not finished loading. Reload it and try again.', true); return; }
+          var unnamed = false, perFolder = {};
+          jobs.forEach(function (j) {
+            if (!j.folder) return;
+            var clean = lib().folderName(j.folder);
+            if (!clean) unnamed = true;
+            j.folder = clean;
+            perFolder[clean] = (perFolder[clean] || 0) + 1;
+          });
+          if (unnamed) { setStatus('That folder’s name has no letters or numbers the Library can use. Rename it and try again.', true); return; }
+          var crowded = Object.keys(perFolder).filter(function (d) { return perFolder[d] > MAX_FOLDER_FILES; })[0];
+          if (crowded) { setStatus('The folder ' + crowded + ' has more than ' + MAX_FOLDER_FILES + ' files. A folder can bring in up to ' + MAX_FOLDER_FILES + ' at a time.', true); return; }
+          if (!jobs.length) { setStatus('That folder has no files to add.', true); return; }
+
+          busy = true;
+          var added = [], failed = [], already = [], tooBig = [], folders = Object.keys(perFolder);
+          pbar.classList.add('on');
           try {
-            // hub.js holds the one way a file is added, so this page and the Message Board do it the same.
-            if (!window.BeamLibrary) throw new Error('the page has not finished loading. Reload it and try again');
-            await window.BeamLibrary.upload(file, function (pct) { pfill.style.width = pct + '%'; });
-            setStatus('Added ' + file.name + '.');
-          } catch (e) {
-            setStatus('Upload failed: ' + ((e && e.message) || e), true);
+            for (var i = 0; i < jobs.length; i++) {
+              var j = jobs[i], f = j.file;
+              if (f.size > lib().MAX_BYTES) { tooBig.push(f.name); continue; }
+              if (j.folder && inFolder(j.folder, f.name, f.size)) { already.push(f.name); continue; }
+              pfill.style.width = '0%';
+              setStatus('Adding ' + (jobs.length > 1 ? (i + 1) + ' of ' + jobs.length + ': ' : '') + f.name + '…');
+              try {
+                await lib().upload(f, function (pct) { pfill.style.width = pct + '%'; }, j.folder);
+                added.push(f.name);
+              } catch (e) {
+                failed.push(f.name + ' (' + ((e && e.message) || e) + ')');
+              }
+            }
           } finally {
+            busy = false;       // whatever happened, the next drop is not turned away
             setTimeout(function () { pbar.classList.remove('on'); pfill.style.width = '0%'; }, 600);
           }
+
+          var said = [];
+          if (added.length) {
+            said.push('Added ' + (added.length === 1 ? added[0] : count(added.length, 'file'))
+              + (folders.length === 1 && jobs.every(function (x) { return x.folder; }) ? ' to the folder ' + folders[0] : '') + '.');
+          }
+          if (already.length) said.push((already.length === 1 ? already[0] + ' was' : count(already.length, 'file') + ' were') + ' already in the folder and ' + (already.length === 1 ? 'was' : 'were') + ' left as ' + (already.length === 1 ? 'it is' : 'they are') + '.');
+          if (tooBig.length) said.push('Over 50 MB, so not added: ' + names(tooBig) + '.');
+          if (failed.length) said.push('Could not add: ' + names(failed) + '.');
+          setStatus(said.join(' '), !!(failed.length || tooBig.length));
+          folders.forEach(function (d) { openFolders[d] = true; });      // a folder just added to is shown open
+          if (added.length) loadFiles(true);      // once, after the whole batch: one refresh, and one alert covering every file
+          else loadFiles();
         }
-        async function handleFiles(fileList) {
-          var arr = Array.prototype.slice.call(fileList || []);
-          for (var i = 0; i < arr.length; i++) { await doUpload(arr[i]); }
-          loadFiles(true);      // once, after the whole batch: one refresh, and one alert covering every file
+
+        // What was dropped, as jobs. A dropped folder brings every file in it, and in the
+        // folders inside it, under its own name: the Library has one level of folders. The
+        // entries have to be taken from the drop while it is happening; reading them comes after.
+        function readAll(reader) {
+          return new Promise(function (res, rej) {
+            var all = [];
+            (function next() { reader.readEntries(function (batch) { if (!batch.length) { res(all); return; } all = all.concat(Array.prototype.slice.call(batch)); next(); }, rej); })();
+          });
+        }
+        function fileOf(entry) { return new Promise(function (res, rej) { entry.file(res, rej); }); }
+        async function walk(dir, out, depth) {
+          var entries = await readAll(dir.createReader());
+          for (var i = 0; i < entries.length && out.length <= MAX_FOLDER_FILES; i++) {
+            var en = entries[i];
+            if (JUNK.test(en.name)) continue;
+            if (en.isDirectory) { if (depth < 8) await walk(en, out, depth + 1); }
+            else out.push(await fileOf(en));
+          }
+          return out;
+        }
+        function dropped(dt) {
+          var items = dt.items ? Array.prototype.slice.call(dt.items) : [];
+          var entries = items.map(function (it) { return (it.kind === 'file' && it.webkitGetAsEntry) ? it.webkitGetAsEntry() : null; });
+          if (!entries.some(function (en) { return en && en.isDirectory; })) {
+            return Promise.resolve(Array.prototype.slice.call(dt.files || []).map(function (f) { return job(f, ''); }));
+          }
+          var loose = [], dirs = [];
+          entries.forEach(function (en, i) {
+            if (!en) return;
+            if (en.isDirectory) { dirs.push(en); return; }
+            var f = items[i].getAsFile();
+            if (f) loose.push(job(f, ''));
+          });
+          return Promise.all(dirs.map(function (d) {
+            return walk(d, [], 0).then(function (files) { return files.map(function (f) { return job(f, d.name); }); });
+          })).then(function (lists) { return loose.concat.apply(loose, lists); });
+        }
+        // A folder that was chosen: each file says where it sat ("Folder/inside/name"), and
+        // the first part is the folder's name.
+        function chosenFolder(fileList) {
+          return Array.prototype.slice.call(fileList || []).filter(function (f) {
+            return !String(f.webkitRelativePath || f.name).split('/').some(function (part) { return JUNK.test(part); });
+          }).map(function (f) {
+            var parts = String(f.webkitRelativePath || '').split('/');
+            return job(f, parts.length > 1 ? parts[0] : '');
+          });
         }
 
         drop.addEventListener('click', function () { picker.click(); });
-        picker.addEventListener('change', function () { handleFiles(picker.files); picker.value = ''; });
+        picker.addEventListener('change', function () { addAll(Array.prototype.slice.call(picker.files || []).map(function (f) { return job(f, ''); })); picker.value = ''; });
+        // Choosing a folder works where the browser can hand one over: a computer. Elsewhere the button is not shown.
+        if ('webkitdirectory' in fpicker) {
+          document.getElementById('folder-btn').addEventListener('click', function (e) { e.stopPropagation(); fpicker.click(); });
+          fpicker.addEventListener('click', function (e) { e.stopPropagation(); });
+          fpicker.addEventListener('change', function () { addAll(chosenFolder(fpicker.files)); fpicker.value = ''; });
+        } else {
+          document.getElementById('folder-or').hidden = true;
+        }
         ['dragenter','dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
         ['dragleave','drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
-        drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files); });
+        drop.addEventListener('drop', function (e) {
+          if (!e.dataTransfer) return;
+          dropped(e.dataTransfer).then(addAll).catch(function () { setStatus('That could not be read. Try choosing it with Add a folder.', true); });
+        });
         window.addEventListener('hashchange', function () { hopped = !!viewPath(); syncView(); spot(); });
 
         loadFiles();

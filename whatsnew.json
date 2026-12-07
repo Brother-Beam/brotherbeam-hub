@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "id": "library-folders",
+      "at": "2026-12-07T01:05:00Z",
+      "title": "Folders in Our Library",
+      "what": "Our Library takes a whole folder. Drag one onto the box, or click Add a folder, and every file in it goes in under the folder's name. Folders sit at the top of the list: click one to open it. Drop the same folder again and only the files that are new are added. A folder goes when its last file is removed. The email about new files names the folder.",
+      "suggestedBy": "Mike",
+      "resolves": []
+    },
+    {
       "id": "meeting-file",
       "at": "2026-12-07T00:03:00Z",
       "title": "Add a meeting from its transcript file",

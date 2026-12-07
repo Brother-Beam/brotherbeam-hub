@@ -329,7 +329,15 @@ export const activityItems = {
       return x;
     });
   },
-  files: function (blobs, by) { return (blobs || []).map(function (f) { return { t: isoOf(f.uploadedAt), by: by || '', name: baseName(f.pathname), size: f.size }; }); },
+  // folder is there only for a file that is in one (see "folders in Our Library").
+  files: function (blobs, by) {
+    return (blobs || []).map(function (f) {
+      const x = { t: isoOf(f.uploadedAt), by: by || '', name: baseName(f.pathname), size: f.size };
+      const dir = fileFolder(f.pathname);
+      if (dir) x.folder = dir;
+      return x;
+    });
+  },
 };
 // The posts one person should be emailed about straight away: the ones that tag them and the
 // ones sent to all three of us. Never their own.
@@ -490,10 +498,14 @@ export function composeActivity(kind, pending, ctx) {
     });
     lines = shown.map(function (x) { return who2(x) + ' · ' + when(x) + '\n' + (x.title || 'Meeting') + (day(x) ? ' (' + day(x) + ')' : '') + (gist(x) ? '\n' + gist(x) : '') + (docs(x) ? '\n' + docs(x) : '') + (tally(x) ? '\n' + tally(x) : ''); });
   } else {
+    // A file in a folder says so under it. When every file is in the same folder, which is
+    // what a dropped folder looks like, the subject names the folder too.
+    const where = function (x) { return x.folder ? 'In the folder ' + x.folder + '.' : ''; };
+    const together = all.every(function (x) { return x.folder && x.folder === all[0].folder; }) ? all[0].folder : '';
     headline = n === 1 ? 'New in the Library' : n + ' new files in the Library';
-    subject = n === 1 ? 'New file in the Library: ' + (one.name || 'Untitled file') : headline;
-    blocks = shown.map(function (x) { return alertBlock((x.by ? strong(who2(x)) + ' &middot; ' : '') + esc(when(x)), strong(x.name || 'Untitled file') + (fmtSize(x.size) ? ' &middot; ' + esc(fmtSize(x.size)) : '')); });
-    lines = shown.map(function (x) { return (x.by ? who2(x) + ' · ' : '') + when(x) + '\n' + (x.name || 'Untitled file') + (fmtSize(x.size) ? ' (' + fmtSize(x.size) + ')' : ''); });
+    subject = n === 1 ? 'New file in the Library: ' + (one.name || 'Untitled file') : headline + (together ? ', in the folder ' + together : '');
+    blocks = shown.map(function (x) { return alertBlock((x.by ? strong(who2(x)) + ' &middot; ' : '') + esc(when(x)), strong(x.name || 'Untitled file') + (fmtSize(x.size) ? ' &middot; ' + esc(fmtSize(x.size)) : ''), where(x)); });
+    lines = shown.map(function (x) { return (x.by ? who2(x) + ' · ' : '') + when(x) + '\n' + (x.name || 'Untitled file') + (fmtSize(x.size) ? ' (' + fmtSize(x.size) + ')' : '') + (where(x) ? '\n(' + where(x) + ')' : ''); });
   }
 
   const foot = (n > shown.length ? 'Showing the latest ' + shown.length + ' of ' + n + '. ' : '') + tail;
@@ -707,6 +719,43 @@ export async function missingFiles(paths, list) {
   } catch (e) {
     return null;
   }
+}
+
+// ---------- folders in Our Library ----------
+//
+// A file can sit in a folder: its path in the store is then "<folder>/<file>". There is one
+// level of folders. A folder is nothing but the files in it: it shows up when the first file
+// goes in and it is gone when the last one is removed, so there is never an empty folder for
+// anyone to tidy. Everything that points at a file (a post, a meeting, a comment thread,
+// View) already goes by the whole path, so a file in a folder works everywhere a file does.
+export const MAX_FOLDER = 60;          // letters in a folder's name
+export const MAX_FOLDER_FILES = 100;   // files one dropped folder can bring in; documents.html holds the same number
+// A folder's name as someone dropped or chose it, made fit to be part of a path: letters,
+// numbers, spaces and a few plain marks, with nothing odd at either end. '' when nothing
+// usable is left. hub.js has the same rule for the browser (folderName there); keep the two
+// in step.
+export function folderName(raw) {
+  return String(raw == null ? '' : raw)
+    .replace(/[^\p{L}\p{N} \-_.,'’&()+!]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[. ]+/, '')
+    .slice(0, MAX_FOLDER)
+    .replace(/[. ]+$/, '');
+}
+// The folder a Library file is in, worked out from its path. '' for a file that is in none.
+export function fileFolder(pathname) {
+  const p = String(pathname || ''), i = p.indexOf('/');
+  return i > 0 ? p.slice(0, i) : '';
+}
+// Whether the Library adds a file at this path: "<file>" or "<folder>/<file>", with the
+// folder's name already as folderName() leaves it. The upload endpoint refuses anything else.
+export function libraryPath(pathname) {
+  const ref = fileRef(pathname);
+  if (!ref) return false;
+  const parts = ref.path.split('/');
+  if (parts.length > 2 || !parts[parts.length - 1]) return false;
+  if (parts.length === 2 && (!parts[0] || folderName(parts[0]) !== parts[0])) return false;
+  return true;
 }
 
 // ---------- showing a Library file on the page ----------
@@ -1165,7 +1214,7 @@ export function summarize(data, nowMs, opts) {
   const filesKnown = Array.isArray(d.files);
   const allFiles = filesKnown ? d.files : [];
   const files = allFiles
-    .map(function (f) { return { name: baseName(f.pathname), t: ms(f.uploadedAt) }; })
+    .map(function (f) { return { name: baseName(f.pathname), folder: fileFolder(f.pathname), t: ms(f.uploadedAt) }; })
     .filter(function (f) { return inWeek(f.t); })
     .sort(function (a, b) { return b.t - a.t; });
 
@@ -1284,7 +1333,7 @@ export function compose(data, nowMs, opts) {
 
   if (s.files.length) {
     const shown = s.files.slice(0, 12);
-    body += section('New in the Library', shown.map(function (f) { return block(title(f.name || 'Untitled file', 'added ' + dayShort(f.t))); }).join('')
+    body += section('New in the Library', shown.map(function (f) { return block(title(f.name || 'Untitled file', 'added ' + dayShort(f.t)) + (f.folder ? para('In the folder ' + esc(f.folder) + '.', C.faint) : '')); }).join('')
       + more(s.files.length - shown.length, 'Our Library')
       + para(plural(s.totalFiles, 'file') + ' in the Library in all.', C.faint));
   }
@@ -1365,7 +1414,7 @@ export function compose(data, nowMs, opts) {
   }
   if (s.files.length) {
     T.push('', 'NEW IN THE LIBRARY');
-    s.files.slice(0, 12).forEach(function (f) { T.push('- ' + (f.name || 'Untitled file') + ' (added ' + dayShort(f.t) + ')'); });
+    s.files.slice(0, 12).forEach(function (f) { T.push('- ' + (f.name || 'Untitled file') + ' (' + (f.folder ? 'in the folder ' + f.folder + ', ' : '') + 'added ' + dayShort(f.t) + ')'); });
     if (s.files.length > 12) T.push('  + ' + (s.files.length - 12) + ' more');
   }
   if (s.posts.length) {

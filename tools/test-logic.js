@@ -195,6 +195,7 @@ const busy = {
   ok(h.indexOf('Tom &amp; Jerry&#39;s &quot;deal&quot; &lt;b&gt;closed&lt;/b&gt;') > 0, 'quotes, ampersands and tags in a post show as typed');
   ok(!/STALE|ANCIENT/.test(h), 'nothing older than a week appears');
   ok(h.indexOf('Beam Deck v2.pptx') > 0 && h.indexOf('Business case.pdf') > 0 && h.indexOf('AbCdEfGh') < 0, 'file names are shown clean, without the storage suffix');
+  ok(h.indexOf('In the folder folder.') > 0 && h.split('In the folder ').length === 2, 'a file in a folder says which folder, and a loose file says nothing');
   ok(h.indexOf('3 files in the Library in all') > 0, 'the Library total is shown');
   ok(h.indexOf('Where we stand') > 0 && h.indexOf('Outline a deliverable') > 0 && h.indexOf('In progress') > 0 && h.indexOf('updated by Pat on Nov 27') > 0, 'roadmap shows each step, its status, and this week\'s update');
   ok(h.indexOf('Blocked') > 0 && h.indexOf('updated by Nate') < 0, 'a status changed weeks ago still shows, without claiming it moved this week');
@@ -215,6 +216,7 @@ const busy = {
   ok(h.length < 60000, 'small enough that Gmail will not clip it (' + h.length + ' bytes)');
   const t = c.text;
   ok(/WHERE WE STAND/.test(t) && /MEETINGS LOGGED/.test(t) && /NEW IN THE LIBRARY/.test(t) && /ON THE BOARD/.test(t) && /NEW IN THE HUB/.test(t) && /SUGGESTIONS/.test(t), 'the plain-text version has every section');
+  ok(/- Business case\.pdf \(in the folder folder, added /.test(t) && /- Beam Deck v2\.pptx \(added /.test(t), 'and it names the folder a file is in');
   ok(!/undefined|NaN|\[object Object\]|<\/?(table|tr|td|div|span|br|a )|style=|&amp;|&middot;/.test(t), 'the plain-text version has no junk and none of the HTML template leaks into it');
   ok(t.indexOf('Tom & Jerry\'s "deal" <b>closed</b>') > 0, 'and it shows what people typed exactly as typed');
   if (typeof writeFile === 'function' && typeof PREVIEW_OUT === 'string') writeFile(PREVIEW_OUT, h);
@@ -410,7 +412,8 @@ group('Activity alerts: when Mike is emailed');
   eq(L.activityItems.statuses({ items: { outline: { status: 'done', by: 'Pat', at: t(1) } } }), [{ t: t(1), by: 'Pat', id: 'outline', status: 'done' }], 'so are roadmap statuses');
   const mi = L.activityItems.meetings([{ at: t(1), by: 'Pat', title: 'T', date: '2026-11-26', disc: 'd', prog: '', decisions: ['a', 'b'], actionItems: [{}] }])[0];
   eq([mi.t, mi.by, mi.title, mi.decisions, mi.actions], [t(1), 'Pat', 'T', 2, 1], 'and meetings, with how many decisions and action items');
-  eq(L.activityItems.files([{ pathname: 'a/Deck-AbCdEfGhIjKlMnOpQrStUvWx.pptx', uploadedAt: new Date(NOW), size: 10 }], 'Nate'), [{ t: new Date(NOW).toISOString(), by: 'Nate', name: 'Deck.pptx', size: 10 }], 'and Library files, with their clean names');
+  eq(L.activityItems.files([{ pathname: 'Deck-AbCdEfGhIjKlMnOpQrStUvWx.pptx', uploadedAt: new Date(NOW), size: 10 }], 'Nate'), [{ t: new Date(NOW).toISOString(), by: 'Nate', name: 'Deck.pptx', size: 10 }], 'and Library files, with their clean names');
+  eq(L.activityItems.files([{ pathname: 'Visuals for our principles/Deck-AbCdEfGhIjKlMnOpQrStUvWx.pptx', uploadedAt: new Date(NOW), size: 10 }], 'Nate'), [{ t: new Date(NOW).toISOString(), by: 'Nate', name: 'Deck.pptx', size: 10, folder: 'Visuals for our principles' }], 'a file in a folder says which folder');
   eq(L.roadmapTitles({ now: [{ id: 'outline', t: 'Outline a deliverable' }], next: [{ id: 'x' }] }), { outline: 'Outline a deliverable', x: 'x' }, 'roadmap step titles are looked up by id');
   eq([L.fmtSize(900), L.fmtSize(5000), L.fmtSize(2202009), L.fmtSize(undefined)], ['900 B', '5 KB', '2.1 MB', ''], 'file sizes read naturally');
 }
@@ -441,6 +444,17 @@ group('Activity alerts: the emails');
   a = L.composeActivity('files', [{ t: t0, by: '', name: 'a.pdf', size: 10 }, { t: t0, by: '', name: 'b.pdf', size: 20 }]); all.push(a);
   eq(a.subject, '2 new files in the Library', 'several files uploaded together arrive as one email');
   ok(a.text.indexOf('a.pdf') > 0 && a.text.indexOf('b.pdf') > 0 && a.text.indexOf('Someone') < 0, 'listing each, and not inventing an uploader when it is not known');
+  a = L.composeActivity('files', [{ t: t0, by: 'Nate', name: 'Picture 1.png', size: 10, folder: 'Visuals for our principles' }]); all.push(a);
+  eq(a.subject, 'New file in the Library: Picture 1.png', 'one file in a folder: the subject still names the file');
+  ok(a.text.indexOf('(In the folder Visuals for our principles.)') > 0 && a.html.indexOf('In the folder Visuals for our principles.') > 0, 'and the email says which folder it is in');
+  a = L.composeActivity('files', [1, 2, 3].map((i) => ({ t: t0, by: 'Nate', name: 'Picture ' + i + '.png', size: 10, folder: 'Visuals for our principles' }))); all.push(a);
+  eq(a.subject, '3 new files in the Library, in the folder Visuals for our principles', 'a folder dropped in one go: one email, and the subject names the folder');
+  ok(['Picture 1.png', 'Picture 2.png', 'Picture 3.png'].every((n) => a.text.indexOf(n) > 0), 'listing every file in it');
+  a = L.composeActivity('files', [{ t: t0, by: '', name: 'a.png', size: 1, folder: 'One' }, { t: t0, by: '', name: 'b.png', size: 1, folder: 'Two' }, { t: t0, by: '', name: 'c.png', size: 1 }]); all.push(a);
+  eq(a.subject, '3 new files in the Library', 'files in different folders: the subject names no folder');
+  ok(a.text.indexOf('(In the folder One.)') > 0 && a.text.indexOf('(In the folder Two.)') > 0 && a.text.split('In the folder ').length === 3, 'each file says its own folder, and a loose file says nothing');
+  a = L.composeActivity('files', [{ t: t0, by: 'Nate', name: 'x.png', size: 1, folder: '<b>Bold & co</b>' }]); all.push(a);
+  ok(a.html.indexOf('<b>Bold') < 0 && a.html.indexOf('&lt;b&gt;Bold &amp; co') > 0, 'a folder name is escaped in the email like any other text');
 
   const many = [];
   for (let i = 0; i < 25; i++) many.push({ t: new Date(NOW - (25 - i) * 1000).toISOString(), by: 'Nate', text: 'post number ' + i + '.' });
@@ -932,6 +946,33 @@ group('The board: files in posts');
 }
 
 // ---------------------------------------------------------------- showing a file on the page
+group('Our Library: folders');
+{
+  eq(L.folderName('Visuals for our principles'), 'Visuals for our principles', 'an ordinary folder name is kept as it is');
+  eq(L.folderName('  Visuals   for\tour\nprinciples  '), 'Visuals for our principles', 'spaces are tidied');
+  eq(L.folderName('Visuals test #1'), 'Visuals test 1', 'a character a web address cannot carry safely becomes a space');
+  eq(L.folderName('Q4 / 2026: plan?'), 'Q4 2026 plan', 'slashes, colons and question marks too');
+  eq(L.folderName("Pat’s deck, v2 (final) & more + extra! - done_ok"), "Pat’s deck, v2 (final) & more + extra! - done_ok", 'the everyday punctuation of a file name is kept');
+  eq(L.folderName('Présentation 2026 für Kunden'), 'Présentation 2026 für Kunden', 'accented letters are kept');
+  eq(L.folderName('..hidden.. '), 'hidden', 'leading and trailing dots are dropped, so a folder can never be . or ..');
+  eq([L.folderName(''), L.folderName(null), L.folderName(undefined), L.folderName('///'), L.folderName('...'), L.folderName('#?%')], ['', '', '', '', '', ''], 'a name with nothing usable in it comes back empty');
+  eq(L.folderName('x'.repeat(200)).length, L.MAX_FOLDER, 'a very long name is cut to the limit');
+  eq(L.folderName('y'.repeat(L.MAX_FOLDER - 1) + ' . tail'), 'y'.repeat(L.MAX_FOLDER - 1), 'and a cut never leaves a space or a dot on the end');
+  ok(['Visuals for our principles', 'Visuals test #1', ' a  b ', '..x..', 'Q4 / 2026'].every((n) => L.folderName(L.folderName(n)) === L.folderName(n)), 'cleaning a clean name changes nothing');
+  eq([L.MAX_FOLDER, L.MAX_FOLDER_FILES], [60, 100], 'the limits: 60 characters in a name, 100 files in one go');
+
+  eq([L.fileFolder('Visuals for our principles/1 - Our principle-AbCdEfGhIjKlMnOpQrStUvWx.png'), L.fileFolder('Deck-AbCdEfGhIjKlMnOpQrStUvWx.pptx'), L.fileFolder(''), L.fileFolder(null), L.fileFolder('/x.png')],
+    ['Visuals for our principles', '', '', '', ''], 'the folder of a file is the part before the slash, and a loose file has none');
+
+  ok(L.libraryPath('Deck.pptx') && L.libraryPath('Beam Deck v2 (final).pptx') && L.libraryPath('.notes'), 'a loose file can be kept');
+  ok(L.libraryPath('Visuals for our principles/1 - Our principle.png'), 'and so can a file in a folder');
+  eq([L.libraryPath('a/b/c.png'), L.libraryPath('a/'), L.libraryPath('/c.png'), L.libraryPath('../c.png'), L.libraryPath('a/../c.png'), L.libraryPath(''), L.libraryPath(null), L.libraryPath('x'.repeat(401))],
+    [false, false, false, false, false, false, false, false], 'a folder inside a folder, a folder with no file, and a path that climbs out are refused');
+  eq([L.libraryPath('Visuals test #1/a.png'), L.libraryPath(' padded /a.png'), L.libraryPath('trailing./a.png'), L.libraryPath('x'.repeat(61) + '/a.png')],
+    [false, false, false, false], 'a folder name the page would have cleaned is refused, so the server and the page agree');
+  ok(L.libraryPath(L.folderName('Visuals test #1') + '/a.png'), 'and the cleaned name is accepted');
+}
+
 group('Our Library: which files can be shown without downloading them');
 {
   const kinds = (names) => names.map((n) => L.viewKind(n));

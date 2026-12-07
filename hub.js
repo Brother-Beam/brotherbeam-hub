@@ -208,12 +208,28 @@
   // A file is known everywhere by its path in the store (what upload() resolves with, and
   // what a post on the board keeps). name() is how that path is shown to a person; keep it
   // in step with baseName() in api/_lib/logic.js.
-  var GATE_KEY = 'bb-docs-gate2', LIB_PW = 'scooter';
+  //
+  // A file can sit in a folder: its path is then "<folder>/<file>". folder() reads the
+  // folder out of a path, and folderName() makes a name someone dropped or chose fit to be
+  // one; keep them in step with fileFolder() and folderName() in api/_lib/logic.js, which
+  // the upload endpoint checks every path against.
+  var GATE_KEY = 'bb-docs-gate2', LIB_PW = 'scooter', MAX_FOLDER = 60;
   function libName(path) { return String(path || '').split('/').pop().replace(/-[a-zA-Z0-9]{20,}(?=\.[^.]+$)/, ''); }
+  function libFolder(path) { var p = String(path || ''), i = p.indexOf('/'); return i > 0 ? p.slice(0, i) : ''; }
+  function folderName(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/[^\p{L}\p{N} \-_.,'’&()+!]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[. ]+/, '')
+      .slice(0, MAX_FOLDER)
+      .replace(/[. ]+$/, '');
+  }
   window.BeamLibrary = {
     MAX_BYTES: 50 * 1048576,                // the most one file can be; api/blob-upload.js holds the real limit
     unlocked: function () { return get(GATE_KEY) === 'ok'; },
     name: libName,
+    folder: libFolder,
+    folderName: folderName,
     size: function (n) { if (n == null || isNaN(n)) return ''; if (n < 1024) return n + ' B'; if (n < 1048576) return (n / 1024).toFixed(0) + ' KB'; return (n / 1048576).toFixed(1) + ' MB'; },
     // The address that downloads a file.
     href: function (path, name) { return '/api/blob-get?pw=' + encodeURIComponent(LIB_PW) + '&path=' + encodeURIComponent(path) + '&name=' + encodeURIComponent(name || libName(path)); },
@@ -221,11 +237,16 @@
     page: function (path) { return 'documents.html#f=' + encodeURIComponent(path); },
     // The address that opens a file in Our Library's viewer (likewise).
     view: function (path) { return 'documents.html#view=' + encodeURIComponent(path); },
-    // Adds one file. onProgress is called with a whole number from 0 to 100. Resolves with
-    // { path, name, size, url }; rejects with an Error whose message a person can read.
-    upload: function (file, onProgress) {
+    // Adds one file. onProgress is called with a whole number from 0 to 100. folder, when
+    // given, is the folder it goes in (made fit by folderName; a name with nothing usable in
+    // it means no folder). Resolves with { path, name, size, url, folder }; rejects with an
+    // Error whose message a person can read.
+    upload: function (file, onProgress, folder) {
+      var dir = folderName(folder);
+      // A "/" in a file's own name would read as a folder, so it goes in as "-".
+      var name = String(file.name || 'file').replace(/\//g, '-');
       return import('https://esm.sh/@vercel/blob@2.9.0/client').then(function (mod) {
-        return mod.upload(file.name, file, {
+        return mod.upload((dir ? dir + '/' : '') + name, file, {
           access: 'private',
           handleUploadUrl: '/api/blob-upload',
           multipart: true,
@@ -234,7 +255,7 @@
         });
       }).then(function (r) {
         if (!r || !r.pathname) throw new Error('the Library did not say where it put the file');
-        return { path: r.pathname, name: libName(r.pathname), size: file.size, url: r.url };
+        return { path: r.pathname, name: libName(r.pathname), size: file.size, url: r.url, folder: libFolder(r.pathname) };
       });
     }
   };

@@ -930,6 +930,12 @@ group('Files in posts, end to end');
   globalThis.__blobs.push({ pathname: 'Other-ZyXwVuTsRqPoNmLkJiHgFeDc.pdf', uploadedAt: new Date(Date.now() + 20), size: 9 });
   await hit(bloblist, 'GET', null, { pw: 'scooter' }, { 'x-hub-by': 'Nate' });
   eq([box.sent.length - before, last().subject], [2, 'New file in the Library: Other.pdf'], 'a file added the ordinary way is still announced, alone');
+  globalThis.__blobs.push({ pathname: 'Visuals for our principles/1 - Our principle-ZyXwVuTsRqPoNmLkJiHgFeDc.png', uploadedAt: new Date(Date.now() + 40), size: 3 }, { pathname: 'Visuals for our principles/2 - People process systems-ZyXwVuTsRqPoNmLkJiHgFeDc.png', uploadedAt: new Date(Date.now() + 41), size: 4 });
+  r = await hit(bloblist, 'GET', null, { pw: 'scooter' }, { 'x-hub-by': 'Pat' });
+  eq([box.sent.length - before, last().subject], [3, '2 new files in the Library, in the folder Visuals for our principles'], 'a folder dropped in one go: one email, and the subject names the folder');
+  ok(last().text.indexOf('1 - Our principle.png') > 0 && last().text.indexOf('2 - People process systems.png') > 0 && last().text.indexOf('Pat') >= 0, 'listing each file in it, and who added them', last().text);
+  eq(r.body.files.filter((f) => f.folder).map((f) => f.folder + ' > ' + f.pathname.slice(f.folder.length + 1, f.folder.length + 4)).sort(), ['Visuals for our principles > 1 -', 'Visuals for our principles > 2 -'], 'the list says which folder each file is in');
+  ok(r.body.files.some((f) => f.folder === '' && /^Other-/.test(f.pathname)) && r.body.files.every((f) => typeof f.folder === 'string'), 'and a loose file has an empty folder');
 
   r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'x', files: [{ path: 'Nope-AbCdEfGhIjKlMnOpQrStUvWx.pdf' }] });
   eq(r.code, 404, 'a post carrying a document that is not in the Library is refused');
@@ -948,7 +954,7 @@ group('Files in posts, end to end');
   brokenKey = 'beam-progress';
   r = await hit(bloblist, 'GET', null, { pw: 'scooter' });
   brokenKey = '';
-  eq([r.code, r.body.files.length], [200, 4], 'the Library still lists its files when the board cannot be read');
+  eq([r.code, r.body.files.length], [200, 6], 'the Library still lists its files when the board cannot be read');
 
   r = await hit(board, 'POST', { action: 'post', by: 'Nate', text: 'sandbox comment', about: { path: PLAN } }, { sandbox: '1' });
   eq([r.code, r.body.post.title, db['beam-progress'].value.messages.some((m) => m.text === 'sandbox comment')], [201, 'Plan.docx', false], 'files work in the sandbox, and nothing lands on the real board');
