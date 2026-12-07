@@ -967,7 +967,10 @@ export function addPost(board, post, nowMs) {
     const thread = posts.find(function (p) { return !p.re && p.about && p.about.path === post.about.path; });
     if (thread) { entry = Object.assign({}, post, { re: thread.id }); delete entry.about; }
   }
-  const dup = posts.find(function (p) { return p.by === entry.by && p.text === entry.text && (p.re || '') === (entry.re || '') && nowMs - ms(p.at) < DUPLICATE_MS; });
+  // The same post sent twice (a double click, a retry) is kept once. The same words with a
+  // different document or folder are a different post.
+  const pointsAt = function (p) { return JSON.stringify([(p.files || []).map(function (f) { return f.path; }), p.folders || []]); };
+  const dup = posts.find(function (p) { return p.by === entry.by && p.text === entry.text && (p.re || '') === (entry.re || '') && pointsAt(p) === pointsAt(entry) && nowMs - ms(p.at) < DUPLICATE_MS; });
   if (dup) return { duplicate: dup };
   const next = keepTitles(board, { items: board.items, messages: board.messages.concat([entry]) });
   return fits(next) ? { board: next, post: entry } : { full: true };

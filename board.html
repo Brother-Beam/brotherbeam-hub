@@ -106,6 +106,36 @@
       .pdoc button { font:inherit; font-size:16px; line-height:1; color:var(--faint); background:none; border:0; cursor:pointer; padding:2px 0 2px 4px; }
       .pdoc button:hover { color:var(--warn); }
       .chip.add { color:var(--ink); }
+      .doc .kd, .pdoc .kd { font-size:10px; font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); white-space:nowrap; }
+
+      /* Link from the Library: the list of what is already in Our Library, to put on a post. */
+      dialog.pk { border:0; padding:0; border-radius:10px; width:min(580px, calc(100vw - 28px)); max-height:min(660px, calc(100vh - 40px)); background:var(--surface); color:var(--ink); box-shadow:0 18px 60px rgba(20,27,34,.3); }
+      dialog.pk[open] { display:flex; flex-direction:column; }
+      dialog.pk::backdrop { background:rgba(20,27,34,.45); }
+      .pk-top { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 18px 0; }
+      .pk-top h2 { font-size:17px; font-weight:500; margin:0; }
+      .pk-sub { font-size:12.5px; color:var(--muted); margin:4px 18px 12px; }
+      .pk-find { font:inherit; font-size:13.5px; margin:0 18px; padding:9px 12px; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--ink); }
+      .pk-list { flex:1 1 auto; min-height:120px; overflow:auto; padding:6px 18px 4px; }
+      .pk-k { font-size:10.5px; font-weight:500; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); margin:14px 0 6px; }
+      .pk-row { display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px solid var(--hair); }
+      .pk-k + .pk-row, .pk-k + .pk-fold > .pk-row, .pk-in > .pk-row:first-child { border-top:0; }
+      .pk-fold { border-top:1px solid var(--hair); }
+      .pk-fold > .pk-row { border-top:0; }
+      .pk-k + .pk-fold { border-top:0; }
+      .pk-tw { flex:1 1 auto; min-width:0; display:flex; align-items:baseline; gap:10px; font:inherit; text-align:left; color:var(--ink); background:none; border:0; padding:2px 0; cursor:pointer; }
+      .pk-tw .chev { flex:none; align-self:center; width:6px; height:6px; margin:0 3px 0 2px; border-right:1.5px solid var(--muted); border-bottom:1.5px solid var(--muted); transform:rotate(-45deg); transition:transform .15s ease; }
+      .pk-tw[aria-expanded="true"] .chev { transform:rotate(45deg); }
+      .pk-tw:hover .pk-nm { color:var(--accent); }
+      .pk-nm { flex:0 1 auto; min-width:0; font-size:13.5px; font-weight:500; overflow-wrap:anywhere; }
+      .pk-row.file > .pk-nm { flex:1 1 auto; font-weight:400; }
+      .pk-mt { flex:none; font-size:11.5px; color:var(--faint); white-space:nowrap; }
+      .pk-in { padding:0 0 6px 21px; }
+      .pk-go { flex:none; min-width:74px; text-align:center; color:var(--ink); }
+      .pk-empty { font-size:13px; color:var(--faint); padding:18px 0; }
+      .pk-empty.err { color:var(--warn); }
+      .pk-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 18px 16px; border-top:1px solid var(--hair); }
+      .pk-said { font-size:12.5px; color:var(--muted); margin:0; } .pk-said.err { color:var(--warn); }
 
       .foot { margin-top:40px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); }
     </style>
@@ -149,11 +179,18 @@
             <textarea id="text" placeholder="An update, a question, a blocker, a date, a win."></textarea>
             <div class="pend" data-pend="new"></div>
             <div class="opts" id="opts-new"></div>
-            <div class="row"><button class="go" id="postbtn" type="button">Post</button><button class="chip add" type="button" data-add="new">Add a document</button><span class="said" id="said-new" role="status"></span></div>
+            <div class="row"><button class="go" id="postbtn" type="button">Post</button><button class="chip add" type="button" data-add="new">Add a document</button><button class="chip add" type="button" data-link="new">Link from the Library</button><span class="said" id="said-new" role="status"></span></div>
           </div>
-          <p class="hint">Each new topic is given a short title, written by AI from your post. <b>Tag</b> one of us and that person gets an email about the post, usually within the hour. Tick <b>Email all three of us</b> for anything urgent, or when you want everyone&rsquo;s input. <b>Add a document</b> puts a file on your post and in <a href="documents.html">Our Library</a>. To talk about a file that is already there, use <b>Comment</b> under it in the Library. A web address you paste becomes a link. Mike already gets an email about every post, and everything posted here goes in the 6&nbsp;PM daily email.</p>
+          <p class="hint">Each new topic is given a short title, written by AI from your post. <b>Tag</b> one of us and that person gets an email about the post, usually within the hour. Tick <b>Email all three of us</b> for anything urgent, or when you want everyone&rsquo;s input. <b>Add a document</b> puts a file on your post and in <a href="documents.html">Our Library</a>. <b>Link from the Library</b> puts a file or a folder that is already there on your post. To talk about one file, use <b>Comment</b> under it in the Library. A web address you paste becomes a link. Mike already gets an email about every post, and everything posted here goes in the 6&nbsp;PM daily email.</p>
         </div>
         <input type="file" id="docpick" multiple hidden />
+        <dialog class="pk" id="pk" aria-labelledby="pk-h">
+          <div class="pk-top"><h2 id="pk-h">Link from the Library</h2></div>
+          <p class="pk-sub">Choose a folder or a file that is already in Our Library. Your post links to it. Nothing is copied.</p>
+          <input class="pk-find" id="pk-find" type="search" placeholder="Find a file or a folder" autocomplete="off" aria-label="Find a file or a folder" />
+          <div class="pk-list" id="pk-list"></div>
+          <div class="pk-foot"><p class="pk-said" id="pk-said" role="status"></p><button type="button" class="go" id="pk-done">Done</button></div>
+        </dialog>
 
         <div id="threadview" hidden></div>
       </div>
@@ -202,6 +239,7 @@
         //          Library: that topic is the file's thread, titled with the file's name.
         //          "files" ([{ path, name, size? }]) are the documents posted with a post. They
         //          live in Our Library; the post only points at them.
+        //          "folders" (['a folder's name']) are the Library folders a post links.
         // people   the three of us: { key, name, names }, for the Tag buttons.
         // canName  whether the server can have titles written (it has an AI key).
         // current  the id of the topic being read, or '' for the list.
@@ -212,7 +250,10 @@
         //          three, the documents waiting to go with it, and the last thing the box said.
         //          Kept here so that a refresh never wipes a half-written reply. A waiting
         //          document is { file, ref }: ref is filled in once the file is in the Library,
-        //          so sending again after a failure never adds it twice.
+        //          so sending again after a failure never adds it twice. One chosen with Link
+        //          from the Library is in the Library already: it has its ref from the start,
+        //          "linked" is set, and file holds only its name and size. The folders a post
+        //          will link wait beside the documents as a list of names.
         var posts = [], people = [], canName = false, current = '', aboutPath = '', drafts = {}, busy = {};
         var sending = 0, stamp = 0, shown = null, loaded = false;
         var naming = false, askedFor = {}, lastTitleAsk = 0, pickFor = '';
@@ -237,7 +278,7 @@
         function when(iso) { if (!iso) return ''; try { var d=new Date(iso); return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}); } catch(e){ return ''; } }
         function joinAnd(a) { return a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
         function sync(text, isErr) { syncEl.textContent = text; syncEl.className = 'sync' + (isErr ? ' err' : ''); }
-        function draft(key) { return drafts[key] || (drafts[key] = { text:'', tags:{}, urgent:false, docs:[], said:'', err:false, link:null }); }
+        function draft(key) { return drafts[key] || (drafts[key] = { text:'', tags:{}, urgent:false, docs:[], folders:[], said:'', err:false, link:null }); }
         function count(n) { return n + (n === 1 ? ' reply' : ' replies'); }
 
         // Our Library, through hub.js. That script loads after this one, so it is looked up
@@ -249,6 +290,8 @@
         function fileName(path) { var L = lib(); return L ? L.name(path) : String(path || '').split('/').pop(); }
         function fmtSize(n) { var L = lib(); return (L && n != null) ? L.size(n) : ''; }
         function libPage(path) { return 'documents.html#f=' + encodeURIComponent(path); }
+        function folderPage(name) { return 'documents.html#folder=' + encodeURIComponent(name); }
+        function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
         // Where a file's name leads: the download itself on a device that has opened the
         // Library, otherwise the file's row in the Library, which asks for the password first.
         function fileHref(f) { var L = lib(); return (L && L.unlocked()) ? L.href(f.path, f.name) : libPage(f.path); }
@@ -326,10 +369,10 @@
         // One row in the list: the title, a line of the post, who started it and how it is going.
         function rowHtml(t) {
           var p = t.post, n = t.replies.length, last = t.replies[n - 1];
-          var docs = (p.files || []).length;
-          t.replies.forEach(function (r) { docs += (r.files || []).length; });
+          var docs = (p.files || []).length, dirs = (p.folders || []).length;
+          t.replies.forEach(function (r) { docs += (r.files || []).length; dirs += (r.folders || []).length; });
           var meta = p.by + ' · ' + when(p.at) + ' · ' + (n ? count(n) + ', last from ' + last.by + ' ' + when(last.at) : 'no replies yet')
-            + (docs ? ' · ' + docs + (docs === 1 ? ' document' : ' documents') : '');
+            + (docs ? ' · ' + plural(docs, 'document') : '') + (dirs ? ' · ' + plural(dirs, 'folder') : '');
           return '<a class="t-row" href="#' + esc(p.id) + '"><span class="t-name">' + esc(titleOf(p)) + '</span>'
             + (p.untitled ? '' : '<span class="t-prev">' + esc(p.text) + '</span>')
             + '<span class="t-meta"><span>' + esc(meta) + '</span>' + (p.about ? '<span class="badge">file</span>' : '') + badges(p) + '</span></a>';
@@ -347,21 +390,31 @@
         // What a box last said, with the link that goes with it if there is one.
         function saidInner(d) { return esc(d.said) + (d.link ? ' <a href="' + esc(d.link.href) + '" target="_blank" rel="noopener">' + esc(d.link.label) + '</a>' : ''); }
         function saidHtml(key) { var d = draft(key); return '<span class="said' + (d.err ? ' err' : '') + '" data-said="' + esc(key) + '" role="status">' + saidInner(d) + '</span>'; }
-        // The documents waiting on one box, each with a way to take it off until it is sent.
+        // The documents and folders waiting on one box, each with a way to take it off until it is sent.
         function pendHtml(key) {
-          return draft(key).docs.map(function (x, i) {
+          var d = draft(key);
+          return d.docs.map(function (x, i) {
             return '<span class="pdoc"><span>' + esc(x.file.name) + '</span><span class="sz">' + esc(fmtSize(x.file.size)) + '</span>'
               + (busy[key] ? '' : '<button type="button" data-drop="' + esc(key) + '" data-i="' + i + '" title="Take it off this post" aria-label="Take ' + esc(x.file.name) + ' off this post">&times;</button>')
+              + '</span>';
+          }).join('') + d.folders.map(function (name, i) {
+            return '<span class="pdoc"><span class="kd">Folder</span><span>' + esc(name) + '</span>'
+              + (busy[key] ? '' : '<button type="button" data-dropf="' + esc(key) + '" data-i="' + i + '" title="Take it off this post" aria-label="Take the folder ' + esc(name) + ' off this post">&times;</button>')
               + '</span>';
           }).join('');
         }
         function drawPend(key) { var el = document.querySelector('[data-pend="' + key + '"]'); if (el) el.innerHTML = pendHtml(key); }
-        // The documents posted with a post.
+        // The documents posted with a post, and the Library folders it links. A folder's
+        // name leads to that folder in Our Library, opened.
         function docsHtml(p) {
-          if (!p.files || !p.files.length) return '';
-          var hint = unlocked() ? '' : ' title="Opens in Our Library, which asks for the password the first time"';
-          return '<div class="docs">' + p.files.map(function (f) {
+          var files = p.files || [], dirs = p.folders || [];
+          if (!files.length && !dirs.length) return '';
+          var first = unlocked() ? '' : ', which asks for the password the first time';
+          var hint = unlocked() ? '' : ' title="Opens in Our Library' + first + '"';
+          return '<div class="docs">' + files.map(function (f) {
             return '<a class="doc" href="' + esc(fileHref(f)) + '"' + hint + '><span>' + esc(f.name) + '</span>' + (fmtSize(f.size) ? '<span class="sz">' + esc(fmtSize(f.size)) + '</span>' : '') + '</a>';
+          }).join('') + dirs.map(function (name) {
+            return '<a class="doc" href="' + esc(folderPage(name)) + '" title="Opens this folder in Our Library' + first + '"><span class="kd">Folder</span><span>' + esc(name) + '</span></a>';
           }).join('') + '</div>';
         }
         function msgHtml(p, first) {
@@ -378,7 +431,8 @@
             + '<div class="pend" data-pend="' + esc(key) + '">' + pendHtml(key) + '</div>'
             + '<div class="opts">' + optsHtml(key) + '</div>'
             + '<div class="row"><button type="button" class="go" data-send="' + esc(key) + '"' + (busy[key] ? ' disabled' : '') + '>' + label + '</button>'
-            + '<button type="button" class="chip add" data-add="' + esc(key) + '">Add a document</button>' + saidHtml(key) + '</div></div>';
+            + '<button type="button" class="chip add" data-add="' + esc(key) + '">Add a document</button>'
+            + '<button type="button" class="chip add" data-link="' + esc(key) + '">Link from the Library</button>' + saidHtml(key) + '</div></div>';
         }
         // One topic as a thread: its title, the post that opened it, the replies in order, the reply box.
         function threadHtml(t) {
@@ -462,7 +516,7 @@
           return fetch(API, body ? { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body) } : { cache:'no-store' })
             .then(function (r) {
               return r.json().catch(function () { return {}; }).then(function (j) {
-                if (!r.ok) { var err = new Error((j && j.error) || ('The server said ' + r.status + '.')); err.status = r.status; throw err; }
+                if (!r.ok) { var err = new Error((j && j.error) || ('The server said ' + r.status + '.')); err.status = r.status; err.gone = (j && j.gone) || null; throw err; }
                 return j;
               });
             }, function () { throw new Error('Could not reach the server.'); });
@@ -511,8 +565,9 @@
         }
 
         // What to tell the person who just posted: who hears about it, and when.
-        function heard(p) {
-          var n = (p && p.files) ? p.files.length : 0;
+        // added is how many documents went into the Library with it (a linked one was there already).
+        function heard(p, added) {
+          var n = added || 0;
           if (SANDBOX) return 'Posted to the sandbox. No email is sent from here.' + (n ? (n === 1 ? ' The document is' : ' The documents are') + ' in the real Library.' : '');
           if (!p) return 'Posted.';
           var docs = n ? (n === 1 ? ' The document is' : ' The documents are') + ' in Our Library too.' : '';
@@ -525,8 +580,9 @@
         // ----- documents on a post
 
         var MAX_DOCS = 5;      // keep in step with MAX_POST_FILES in api/_lib/logic.js
-        function needLibrary(key) {
-          say(key, 'To add a document, open Our Library on this device once and put the password in. Then come back to this page.', true, { href:'documents.html', label:'Open Our Library' });
+        var MAX_FOLDERS = 3;   // keep in step with MAX_POST_FOLDERS in api/_lib/logic.js
+        function needLibrary(key, what) {
+          say(key, 'To ' + (what || 'add a document') + ', open Our Library on this device once and put the password in. Then come back to this page.', true, { href:'documents.html', label:'Open Our Library' });
         }
         // "Add a document" was clicked in one box: choose the files.
         function pick(key) {
@@ -549,6 +605,109 @@
           say(key, problem, !!problem);
         }
 
+        // ----- Link from the Library: a file or a folder that is already there
+        //
+        // The list is read from Our Library when the button is clicked (hub.js does it, and
+        // only on a device that has opened the Library). Folders come first; a folder opens
+        // to show its files, so one file in it can be linked as well as the whole folder.
+        // Choosing something puts it on the box as a waiting document or folder, exactly
+        // where one added with Add a document waits, and the same x takes it off again.
+        var pkEl = document.getElementById('pk'), pkList = document.getElementById('pk-list'), pkFind = document.getElementById('pk-find'), pkSaid = document.getElementById('pk-said');
+        var pk = { key:'', files:null, err:'', open:{}, n:0 };
+        function pkSay(text, isErr) { pkSaid.textContent = text; pkSaid.className = 'pk-said' + (isErr ? ' err' : ''); }
+        function day(iso) { if (!iso) return ''; try { return new Date(iso).toLocaleDateString(undefined, { month:'short', day:'numeric' }); } catch (e) { return ''; } }
+        function byName(a, b) { return a.name.localeCompare(b.name, undefined, { numeric:true, sensitivity:'base' }); }
+        // A folder can be linked when its name is one the Library gives folders today (the
+        // server makes the same test). Its files can be linked either way.
+        function canLinkFolder(name) { var L = lib(); return !!(L && L.folderName && L.folderName(name) === name); }
+        function isLinked(d, path) { return d.docs.some(function (x) { return x.linked && x.ref.path === path; }); }
+        function linkBtn(attr, id, on, label) {
+          return '<button type="button" class="chip pk-go' + (on ? ' on' : '') + '" ' + attr + '="' + esc(id) + '" aria-pressed="' + on + '">' + (on ? 'Linked' : label) + '</button>';
+        }
+        function pkFileRow(f) {
+          return '<div class="pk-row file"><span class="pk-nm">' + esc(f.name) + '</span><span class="pk-mt">' + esc(fmtSize(f.size)) + (day(f.at) ? ' · ' + esc(day(f.at)) : '') + '</span>'
+            + linkBtn('data-pk-file', f.path, isLinked(draft(pk.key), f.path), 'Link') + '</div>';
+        }
+        function drawPicker() {
+          if (pk.err) { pkList.innerHTML = '<p class="pk-empty err">Could not read Our Library (' + esc(pk.err) + '). Close this and try again.</p>'; return; }
+          if (!pk.files) { pkList.innerHTML = '<p class="pk-empty">Loading&hellip;</p>'; return; }
+          var d = draft(pk.key), q = (pkFind.value || '').trim().toLowerCase();
+          var hit = function (text) { return !q || String(text).toLowerCase().indexOf(q) >= 0; };
+          var loose = [], inside = {}, order = [];
+          pk.files.forEach(function (f) {
+            if (!f.folder) { loose.push(f); return; }
+            if (!inside[f.folder]) { inside[f.folder] = []; order.push(f.folder); }
+            inside[f.folder].push(f);
+          });
+          var dirs = order.map(function (name) {
+            var all = inside[name].slice().sort(byName), named = hit(name);
+            var show = named ? all : all.filter(function (f) { return hit(f.name); });
+            if (!show.length) return '';
+            var open = (q && !named) || !!pk.open[name];      // a search that found a file inside shows it
+            return '<div class="pk-fold"><div class="pk-row">'
+              + '<button type="button" class="pk-tw" data-pk-open="' + esc(name) + '" aria-expanded="' + open + '"><span class="chev"></span><span class="pk-nm">' + esc(name) + '</span><span class="pk-mt">' + plural(all.length, 'file') + '</span></button>'
+              + (canLinkFolder(name) ? linkBtn('data-pk-folder', name, d.folders.indexOf(name) >= 0, 'Link folder') : '') + '</div>'
+              + (open ? '<div class="pk-in">' + show.map(pkFileRow).join('') + '</div>' : '') + '</div>';
+          }).join('');
+          var files = loose.filter(function (f) { return hit(f.name); });
+          var html = (dirs ? '<p class="pk-k">Folders</p>' + dirs : '') + (files.length ? '<p class="pk-k">Files</p>' + files.map(pkFileRow).join('') : '');
+          pkList.innerHTML = html || '<p class="pk-empty">' + (q ? 'Nothing in Our Library matches that.' : 'Our Library is empty. Add a file there first.') + '</p>';
+        }
+        // "Link from the Library" was clicked in one box.
+        function openPicker(key) {
+          if (busy[key]) return;
+          if (!unlocked()) { needLibrary(key, 'link a file or a folder'); return; }
+          if (!pkEl.showModal) { say(key, 'This browser cannot show the list. Paste the address of the file or folder from Our Library instead.', true); return; }
+          var mine = ++pk.n;
+          pk.key = key; pk.files = null; pk.err = ''; pk.open = {};
+          pkFind.value = ''; pkSay('', false); drawPicker();
+          pkEl.showModal(); pkFind.focus();
+          lib().list().then(function (files) {
+            if (mine !== pk.n) return;
+            pk.files = files.filter(function (f) { return okPath(f.path); }); drawPicker();
+          }, function (e) {
+            if (mine !== pk.n) return;
+            pk.err = (e && e.message) || 'no reason given'; drawPicker();
+          });
+        }
+        function closePicker() { if (pkEl.open) pkEl.close(); }
+        pkEl.addEventListener('close', function () { pk.n++; if (pk.key) drawPend(pk.key); });
+        pkFind.addEventListener('input', function () { drawPicker(); });
+        document.getElementById('pk-done').addEventListener('click', closePicker);
+        pkEl.addEventListener('click', function (ev) {
+          if (ev.target === pkEl) { closePicker(); return; }                 // a click beside the box
+          var el = ev.target.closest ? ev.target.closest('[data-pk-open],[data-pk-folder],[data-pk-file]') : null;
+          if (!el || !pk.files) return;
+          var d = draft(pk.key), attr = '', id = '';
+          if (el.hasAttribute('data-pk-open')) {
+            attr = 'data-pk-open'; id = el.getAttribute(attr);
+            pk.open[id] = !pk.open[id];
+          } else if (el.hasAttribute('data-pk-folder')) {
+            attr = 'data-pk-folder'; id = el.getAttribute(attr);
+            var at = d.folders.indexOf(id);
+            if (at >= 0) d.folders.splice(at, 1);
+            else if (d.folders.length >= MAX_FOLDERS) { pkSay('A post can link ' + MAX_FOLDERS + ' folders. Put the rest in a reply.', true); return; }
+            else d.folders.push(id);
+          } else {
+            attr = 'data-pk-file'; id = el.getAttribute(attr);
+            var was = -1, f = null;
+            d.docs.forEach(function (x, i) { if (x.linked && x.ref.path === id) was = i; });
+            pk.files.forEach(function (x) { if (x.path === id) f = x; });
+            if (was >= 0) d.docs.splice(was, 1);
+            else if (!f) return;
+            else if (d.docs.length >= MAX_DOCS) { pkSay('A post can carry ' + MAX_DOCS + ' documents. Put the rest in a reply.', true); return; }
+            else d.docs.push({ file:{ name:f.name, size:f.size }, ref:{ path:f.path, size:f.size }, linked:true });
+          }
+          var n = d.docs.filter(function (x) { return x.linked; }).length, m = d.folders.length;
+          pkSay(attr === 'data-pk-open' ? pkSaid.textContent : (n || m) ? 'On your post: ' + [m ? plural(m, 'folder') : '', n ? plural(n, 'file') : ''].filter(Boolean).join(' and ') + '.' : '', false);
+          drawPicker(); drawPend(pk.key);
+          if (attr !== 'data-pk-open') say(pk.key, '', false);
+          // The list was drawn again: put the keyboard back on the button that was pressed.
+          var again = null;
+          pkList.querySelectorAll('[' + attr + ']').forEach(function (b) { if (b.getAttribute(attr) === id) again = b; });
+          if (again) again.focus();
+        });
+
         // ----- sending
 
         function textOf(key, d) { return ((key === 'new' ? textEl.value : d.text) || '').trim(); }
@@ -563,8 +722,8 @@
           var d = draft(key), box = key === 'new' ? textEl : threadEl.querySelector('textarea[data-reply="' + key + '"]');
           if (key === 'about' && !aboutPath) return;
           if (!me()) { say(key, 'Put your name in first, in the box above.', true); nameEl.focus(); return; }
-          if (!textOf(key, d) && !d.docs.length) { if (box) box.focus(); return; }
-          if (d.docs.length && !unlocked()) { needLibrary(key); return; }
+          if (!textOf(key, d) && !d.docs.length && !d.folders.length) { if (box) box.focus(); return; }
+          if (d.docs.some(function (x) { return !x.ref; }) && !unlocked()) { needLibrary(key); return; }
           var btn = key === 'new' ? postBtn : threadEl.querySelector('button[data-send="' + key + '"]');
           busy[key] = true; if (btn) btn.disabled = true;
           drawPend(key);                     // from here the documents cannot be taken off
@@ -590,9 +749,11 @@
         }
         function post(job) {
           var key = job.key, d = job.d, isNew = key === 'new', mine = myKey(), n = d.docs.length;
+          var added = d.docs.filter(function (x) { return !x.linked; }).length;      // the ones that went into the Library with this post
           var body = { action:'post', by:me(), text:textOf(key, d), tags:Object.keys(d.tags).filter(function (k) { return d.tags[k] && k !== mine; }), urgent:!!d.urgent };
           if (job.about) body.about = { path:job.about }; else if (!isNew) body.re = key;
           if (n) body.files = d.docs.map(function (x) { return { path:x.ref.path, size:x.ref.size }; });
+          if (d.folders.length) body.folders = d.folders.slice();
           sending++; stamp++;
           if (n) tell(job, 'Posting…', false);
           sync('saving…');
@@ -604,17 +765,28 @@
             // first comment on a file has just made that thread, so the address moves to it.
             var made = j.post || {}, at = isNew ? 'new' : (made.re || made.id || key);
             if (job.about && aboutPath === job.about && at !== key) { try { history.replaceState(null, '', '#' + at); } catch (e) {} }
-            var said = draft(at); said.said = heard(j.post); said.err = false; said.link = null;
+            var said = draft(at); said.said = heard(j.post, added); said.err = false; said.link = null;
             show(j.board, true);
             sync('saved · ' + when(new Date().toISOString()));
           }, function (e) {
             sending--; delete busy[key];
-            // 404 is the server saying a file the post points at is not in the Library. Unless
-            // that is the file being commented on, it is one of these documents (someone removed
-            // it in the moment between adding and posting), so the next try adds them afresh.
-            var again = '';
-            if (n && e.status === 404 && !job.about) { d.docs.forEach(function (x) { x.ref = null; }); again = ' Try again and it will be added again.'; }
-            else if (n && e.status !== 404) again = ' Try again: ' + (n === 1 ? 'the document is in Our Library already and will not be added twice.' : 'the documents are in Our Library already and will not be added twice.');
+            // 404 is the server saying something the post points at is not in the Library, and
+            // "gone" says exactly what. A document added with this post (someone removed it in
+            // the moment between adding and posting) is added afresh on the next try. A file
+            // or folder that was only linked is taken off the post: there is nothing to link.
+            var again = '', gone = e.gone || {}, lostFiles = gone.files || [], lostDirs = gone.folders || [];
+            if (e.status === 404 && (lostFiles.length || lostDirs.length)) {
+              var readd = 0, off = 0;
+              d.docs = d.docs.filter(function (x) {
+                if (!x.ref || lostFiles.indexOf(x.ref.path) < 0) return true;
+                if (x.linked) { off++; return false; }
+                x.ref = null; readd++; return true;
+              });
+              d.folders = d.folders.filter(function (name) { if (lostDirs.indexOf(name) < 0) return true; off++; return false; });
+              if (readd) again = ' Try again and it will be added again.';
+              else if (off) again = ' It has been taken off your post.';
+            }
+            else if (added && e.status !== 404) again = ' Try again: ' + (added === 1 ? 'the document is in Our Library already and will not be added twice.' : 'the documents are in Our Library already and will not be added twice.');
             render(true);
             tell(job, 'Not saved: ' + e.message + again, true);
             sync('not saved: ' + e.message, true);
@@ -624,7 +796,7 @@
         // ----- what the page listens for (one listener each: the views are redrawn, so nothing is bound to their elements)
 
         document.addEventListener('click', function (ev) {
-          var el = (ev.target && ev.target.closest) ? ev.target.closest('[data-tag],[data-send],[data-add],[data-drop]') : null;
+          var el = (ev.target && ev.target.closest) ? ev.target.closest('[data-tag],[data-send],[data-add],[data-link],[data-drop],[data-dropf]') : null;
           if (!el) return;
           if (el.dataset.tag) {
             var d = draft(el.dataset.box), on = !d.tags[el.dataset.tag];
@@ -634,6 +806,12 @@
             send(el.dataset.send);
           } else if (el.dataset.add) {
             pick(el.dataset.add);
+          } else if (el.dataset.link) {
+            openPicker(el.dataset.link);
+          } else if (el.dataset.dropf && !busy[el.dataset.dropf]) {
+            draft(el.dataset.dropf).folders.splice(Number(el.dataset.i), 1);
+            drawPend(el.dataset.dropf);
+            say(el.dataset.dropf, '', false);
           } else if (el.dataset.drop && !busy[el.dataset.drop]) {
             draft(el.dataset.drop).docs.splice(Number(el.dataset.i), 1);
             drawPend(el.dataset.drop);
@@ -658,7 +836,7 @@
           else if (el && el.dataset && el.dataset.reply) { ev.preventDefault(); send(el.dataset.reply); }
         });
         postBtn.addEventListener('click', function () { send('new'); });
-        window.addEventListener('hashchange', function () { route(true); });
+        window.addEventListener('hashchange', function () { closePicker(); route(true); });
         // hub.js has loaded by now, and with it the Library: file names and links may read differently.
         document.addEventListener('DOMContentLoaded', function () { render(); });
         // Our Library was opened in another tab: this page can now download and add files.

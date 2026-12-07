@@ -237,6 +237,22 @@
     page: function (path) { return 'documents.html#f=' + encodeURIComponent(path); },
     // The address that opens a file in Our Library's viewer (likewise).
     view: function (path) { return 'documents.html#view=' + encodeURIComponent(path); },
+    // The address of a folder in Our Library (likewise): the page opens that folder.
+    folderPage: function (name) { return 'documents.html#folder=' + encodeURIComponent(name); },
+    // What is in Our Library right now, newest first: [{ path, name, size, at, folder }]
+    // (folder is '' for a file in none). Only on a device that has opened the Library.
+    // Rejects with an Error whose message a person can read.
+    list: function () {
+      if (get(GATE_KEY) !== 'ok') return Promise.reject(new Error('open Our Library on this device once first'));
+      return fetch('/api/blob-list?pw=' + encodeURIComponent(LIB_PW), { cache: 'no-store' }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) throw new Error((j && j.error) || ('the Library answered ' + r.status));
+          return ((j && j.files) || []).map(function (f) {
+            return { path: f.pathname, name: libName(f.pathname), size: f.size, at: f.uploadedAt, folder: f.folder || libFolder(f.pathname) };
+          });
+        });
+      });
+    },
     // Adds one file. onProgress is called with a whole number from 0 to 100. folder, when
     // given, is the folder it goes in (made fit by folderName; a name with nothing usable in
     // it means no folder). Resolves with { path, name, size, url, folder }; rejects with an

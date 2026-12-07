@@ -94,6 +94,8 @@
       .fold .in .file { margin-top:8px; box-shadow:none; background:var(--paper); }
       .fold .in .file:first-child { margin-top:0; }
       .fold .in .file.flash { background:color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+      .fold { scroll-margin-top:18px; transition:border-color .3s ease; }
+      .fold.flash { border-color:var(--accent); }
 
       /* A file shown on the page (View). The panel covers the window; the file sits under a
          dark bar with its name, Comment, Download and Close. */
@@ -259,15 +261,34 @@
 
         // "#f=<a file's path>" in the address points at one file (the Message Board links
         // here that way). Bring that file into view, once for each address.
-        var spotted = '';
+        // "#folder=<a folder's name>" points at a folder the same way (a post on the board
+        // that links a folder leads here): the folder is opened and brought into view.
+        var spotted = '', spotMissed = false;
+        // What was pointed at is not there: say so. The next thing that is found takes the words away again.
+        function missed(text) { spotMissed = true; setStatus(text, true); }
+        function found() { if (spotMissed) { spotMissed = false; setStatus(''); } }
         function spot() {
           var h = location.hash || '';
+          if (h.indexOf('#folder=') === 0 && h !== spotted) {
+            spotted = h;
+            var name = '', fold = null;
+            try { name = decodeURIComponent(h.slice(8)); } catch (e) {}
+            filesEl.querySelectorAll('.fold').forEach(function (d) { if (d.getAttribute('data-folder') === name) fold = d; });
+            if (!fold) { missed('That folder is no longer in Our Library.'); return; }
+            found();
+            fold.open = true; openFolders[name] = true;
+            fold.scrollIntoView({ block: 'start' });
+            fold.classList.add('flash');
+            setTimeout(function () { fold.classList.remove('flash'); }, 2600);
+            return;
+          }
           if (h.indexOf('#f=') !== 0 || h === spotted) return;
           spotted = h;
           var want = '', row = null;
           try { want = decodeURIComponent(h.slice(3)); } catch (e) {}
           filesEl.querySelectorAll('.file').forEach(function (r) { if (r.getAttribute('data-path') === want) row = r; });
-          if (!row) { setStatus('That file is no longer in Our Library.', true); return; }
+          if (!row) { missed('That file is no longer in Our Library.'); return; }
+          found();
           var inFold = row.closest('details');
           if (inFold) inFold.open = true;
           row.scrollIntoView({ block: 'center' });

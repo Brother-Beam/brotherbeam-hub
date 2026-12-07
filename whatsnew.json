@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "id": "board-link-library",
+      "at": "2026-12-07T17:28:00Z",
+      "title": "Link a folder or a past document in a post",
+      "what": "The Message Board has Link from the Library beside Add a document. It lists what is already in Our Library. Choose a folder, or any file, and it goes on your post as a link. Clicking a linked folder opens that folder in Our Library. Nothing is copied, so the post shows whatever is in the folder that day. The emails about the post name the folder.",
+      "suggestedBy": "Nate",
+      "resolves": ["fmxdiinv3i3e0us"]
+    },
+    {
       "id": "library-folders",
       "at": "2026-12-07T01:05:00Z",
       "title": "Folders in Our Library",
