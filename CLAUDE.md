@@ -8,7 +8,7 @@ The repo/project is still named `brotherbeam-hub` for historical reasons; the co
 
 ## Who this is for
 
-The three founders **use** this hub like a shared drive and a meeting log. They do not edit it. Mike maintains it, through Claude Code. Do NOT add any "open this in Claude and change any page" language; that contradicts how the team works. When a founder wants something changed they send it from the **Suggest a change** box, and it reaches Mike through the queue (`notes/suggestion-loop.md`).
+The three founders use this hub like a shared drive and a meeting log. Since 2026-12-19 (Mike's decision) all three can also change it, each through their own Claude Code: Mike on his Mac, Nate and Pat in cloud sessions (`notes/routines/cloud-session.md`). None of them is a programmer, so say what changed and what they do next in plain words. A founder who would rather not build a change sends it from the **Suggest a change** box, and it reaches Mike through the queue (`notes/suggestion-loop.md`).
 
 ## Finding what you need
 
