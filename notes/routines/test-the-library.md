@@ -1,0 +1,14 @@
+# Testing Our Library
+
+**The Library has no sandbox.** A document added on a sandbox page goes into the real Library (it is not announced by email, see `notPosted()`), so delete it afterwards with `POST /api/blob-delete?pw=…&url=…`, using the `url` that `BeamLibrary.upload` resolved with.
+
+- Do not open the real Library in a browser to test.
+- To try `documents.html`, run `python3 tools/library-preview.py <folder of test files>` and open `http://localhost:8765/documents.html`: it serves the working copy with the Library's endpoints answered from that folder (a folder inside it is a Library folder; adding and removing work, and write to that folder only), and a stand-in for the store on a second port that sends the headers the real store sends, so **View** behaves as it does live (its header comment says how to see the real store behind it, and how to get past the gate in a browser that cannot be driven).
+- Test every kind: a PDF, a picture, a video (play it and skip ahead), a recording, a text file, a Word file, a file that is broken, and one that is not there.
+- For folders, drop a real folder on the box (in a headless Chrome, `Input.dispatchDragEvent` with the folder's path under `files`), drop it a second time, choose one with **Add a folder** (`DOM.setFileInputFiles` on `#fpicker`), and remove the last file of a folder.
+- The Claude app's own browser has no PDF viewer (it downloads a PDF), so check PDFs in a headless Chrome with a throwaway profile (`--headless=new --user-data-dir=<a scratch folder> --remote-debugging-port=…`), never in Mike's own Chrome windows.
+- To try posting a document on the board, replace `BeamLibrary.upload` and `unlocked` in the page for the test.
+- To try **Link from the Library**, run `tools/local-preview.py` on the sandbox board and replace `unlocked` and `BeamLibrary.list` in the page (hand it the list `curl` gets from `/api/blob-list`, plus a folder that does not exist, to see a link to something gone); the real `list()` can be watched against `library-preview.py`, whose pages include the board.
+- One real `BeamLibrary.upload` from the local preview, then a delete, is enough to prove the upload itself.
+- The same goes for a file on a sandbox meeting (`meetings.html?sandbox=1`): use a small file named TEST, and afterwards delete the file first and reset the sandbox second, because a file whose meeting is gone counts as a new Library file and would be emailed to Mike.
+- A real test file is named TEST, kept for seconds and deleted straight away. While it is there, do not list the Library (`/api/blob-list`), and stay clear of the hourly email run (about nine minutes past the hour) and the daily email (from about 6:09 PM Mountain): listing and the outbox are how a new file is noticed, so either would email Mike about the test file. (Written down 2026-12-19; it had been the practice since folders were built.)
