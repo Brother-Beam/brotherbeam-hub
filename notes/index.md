@@ -21,7 +21,7 @@ One line per note: file | what is in it | open it when. Paths start at the top f
 - notes/routines/sandbox.md | `?sandbox=1` and the local preview | trying the board, the roadmap or meetings without touching real data
 - notes/routines/test-the-library.md | the Library has no sandbox: the stand-in, headless Chrome, real test files | trying anything that adds, shows or links a Library file
 - notes/routines/test-the-queue.md | test suggestions, `"quiet": true`, clearing them | checking the suggestions queue for real
-- notes/routines/ship.md | the push to `main` and what to check afterwards | deploying
+- notes/routines/ship.md | the push to `main`, what to check afterwards, the Tests check and the protection on `main` | deploying, or a push or merge is refused
 - notes/routines/cloud-session.md | Nate's and Pat's way in: a branch, a pull request, the Node tests, what a cloud machine cannot reach | you are not on Mike's Mac
 - notes/routines/save.md | where a new fact goes, and how this index is kept true | you learned something the next session needs
 - notes/state.md | what is in flight or waiting on someone | the start and the end of every session

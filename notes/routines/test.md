@@ -20,4 +20,4 @@ A Claude Code cloud session and GitHub's check have Node and no `jsc`. One comma
 node tools/run-tests.mjs
 ```
 
-It needs Node 22.7 or newer and `python3`, prints one line per test file, and ends `ALL 4 TEST FILES PASSED` or says what failed. `tools/run-tests.mjs` lends the three test files Node's versions of the five things they borrow from the Mac's engine (`print`, `readFile`, `writeFile`, `checkModuleSyntax`, `checkSyntax`) and changes nothing else, so both kinds of machine run the same checks. A test may use those five and nothing else that only one of the two engines has.
+It needs Node 22.7 or newer and `python3`, prints one line per test file, and ends `ALL 4 TEST FILES PASSED` or says what failed. `tools/run-tests.mjs` lends the three test files Node's versions of the five things they borrow from the Mac's engine (`print`, `readFile`, `writeFile`, `checkModuleSyntax`, `checkSyntax`) and changes nothing else, so both kinds of machine run the same checks. A test may use those five and nothing else that only one of the two engines has. First run on GitHub's machine 2026-12-19 (Node 22.24): the same counts as on the Mac.
