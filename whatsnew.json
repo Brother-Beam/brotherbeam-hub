@@ -1,6 +1,13 @@
 {
   "entries": [
     {
+      "id": "hub-map",
+      "at": "2026-12-19T20:17:00Z",
+      "title": "How the hub works, in one picture",
+      "what": "The Guide opens with a picture of the whole hub: how we use it, how it gets changed, what GitHub, Vercel, Railway, Claude and Gmail each do, and how a tool for clients is kept apart from it. The yellow row at the top lists the six things Nate and Pat each do once to build changes with Claude. Click the picture to open it full size.",
+      "suggestedBy": "Mike"
+    },
+    {
       "id": "board-link-library",
       "at": "2026-12-07T17:28:00Z",
       "title": "Link a folder or a past document in a post",
