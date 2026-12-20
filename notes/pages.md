@@ -20,6 +20,6 @@ Nav is a light bar: the name on the left and three groups of links separated by 
 - *Emails* use the same colours (`C` in `api/_lib/logic.js`) with Georgia for the name and the headline, because mail programs do not load the pages' typefaces.
 - *Do not change it.* The research behind the choice (`reports/Best logos and branding principles.md` in the folder above the repo, on Mike's Mac) found that a brand earns trust by staying the same. A change to the logo, the three colours or the two typefaces is the founders' decision.
 
-Not yet in the new look: the picture on the Guide (`how-the-hub-works.png`, drawn by `tools/hub-map.py` in the old typeface and its own colours), and **Suggest a change**, which stays a dark strip on purpose (`notes/shared-files.md`).
+The picture on the Guide follows the brand too: the name's bar over its title, the two typefaces, and quiet tints for its six kinds of box (`COL` in `tools/hub-map.py`). On the Vision the bar is placed by making the `h1` only as wide as the word, so it stays over the B at every width. **Suggest a change** stays a dark strip on purpose (`notes/shared-files.md`).
 
 Keep `noindex` on every page. Voice: plain complete sentences, first person plural.

@@ -5,7 +5,8 @@ W, H = 1700, 2150
 BW, BH = 220, 176
 X = [60 + 270 * i for i in range(6)]
 Y = {0: 250, 1: 510, 2: 750, 3: 990, 4: 1230, 5: 1550, 6: 1800}
-COL = {'people': '#C6C6C6', 'hub': '#7DAAE9', 'claude': '#AB9DEA', 'guard': '#78C56A', 'client': '#E59067', 'tool': '#FFFFFF', 'todo': '#F4D35E'}
+# Quiet tints that sit on the brand's paper (notes/pages.md). The wall is the brand's oxblood.
+COL = {'people': '#DDD8CE', 'hub': '#E8D3D2', 'claude': '#D5D9E8', 'guard': '#D2E1D6', 'client': '#EBD5BC', 'tool': '#FFFFFF', 'todo': '#EFDE9E'}
 out = []
 def box(c, r, kind, title, lines, tag=None):
     x, y = X[c], Y[r]
@@ -19,10 +20,10 @@ def box(c, r, kind, title, lines, tag=None):
         out.append('<rect x="%d" y="%d" width="%d" height="24" rx="12" fill="rgba(255,255,255,.62)"/>' % (x + 10, y + BH - 34, BW - 20))
         out.append('<text x="%d" y="%d" text-anchor="middle" class="tg">%s</text>' % (x + BW / 2, y + BH - 17, html.escape(tag)))
 def arrow(d, dashed=False, both=False):
-    out.append('<path d="%s" fill="none" stroke="#111" stroke-width="2.2"%s marker-end="url(#a)"%s/>' % (d, ' stroke-dasharray="8 7"' if dashed else '', ' marker-start="url(#b)"' if both else ''))
+    out.append('<path d="%s" fill="none" stroke="#17191C" stroke-width="2.2"%s marker-end="url(#a)"%s/>' % (d, ' stroke-dasharray="8 7"' if dashed else '', ' marker-start="url(#b)"' if both else ''))
 def label(x, y, t):
     w = len(t) * 6.6 + 14
-    out.append('<rect x="%.1f" y="%d" width="%.1f" height="20" fill="#fff"/><text x="%d" y="%d" text-anchor="middle" class="al">%s</text>' % (x - w / 2, y - 14, w, x, y, html.escape(t)))
+    out.append('<rect x="%.1f" y="%d" width="%.1f" height="20" fill="#F7F4EE"/><text x="%d" y="%d" text-anchor="middle" class="al">%s</text>' % (x - w / 2, y - 14, w, x, y, html.escape(t)))
 def h(c1, r, dashed=False):
     y = Y[r] + BH / 2; arrow('M%d %d L%d %d' % (X[c1] + BW + 4, y, X[c1 + 1] - 8, y), dashed)
 def v(c, r1, r2, dashed=False, both=False):
@@ -78,10 +79,10 @@ for c in range(5): h(c, 5, dashed=True)
 gy = Y[4] + BH + 34
 arrow('M%d %d L%d %d L%d %d L%d %d' % (X[4] + BW / 2, Y[4] + BH + 4, X[4] + BW / 2, gy, X[0] + BW / 2, gy, X[0] + BW / 2, Y[5] - 8), dashed=True)
 wy = Y[4] + BH + 70
-out.append('<rect x="%d" y="%d" width="%d" height="26" fill="#fff"/>' % (X[0] + BW / 2 - 20, wy - 13, 40))
-out.append('<path d="M%d %d L%d %d" stroke="#B3261E" stroke-width="5"/>' % (X[0] + BW / 2 + 24, wy, X[5] + BW, wy))
-out.append('<path d="M%d %d L%d %d" stroke="#B3261E" stroke-width="5"/>' % (X[0], wy, X[0] + BW / 2 - 24, wy))
-out.append('<rect x="%d" y="%d" width="700" height="30" fill="#fff"/><text x="%d" y="%d" text-anchor="middle" class="wall">The wall: no client answers in the hub, and nothing of the hub in the client tool</text>' % (X[2] + 40, wy - 15, X[2] + 390, wy + 6))
+out.append('<rect x="%d" y="%d" width="%d" height="26" fill="#F7F4EE"/>' % (X[0] + BW / 2 - 20, wy - 13, 40))
+out.append('<path d="M%d %d L%d %d" stroke="#6B1F2A" stroke-width="5"/>' % (X[0] + BW / 2 + 24, wy, X[5] + BW, wy))
+out.append('<path d="M%d %d L%d %d" stroke="#6B1F2A" stroke-width="5"/>' % (X[0], wy, X[0] + BW / 2 - 24, wy))
+out.append('<rect x="%d" y="%d" width="700" height="30" fill="#F7F4EE"/><text x="%d" y="%d" text-anchor="middle" class="wall">The wall: no client answers in the hub, and nothing of the hub in the client tool</text>' % (X[2] + 40, wy - 15, X[2] + 390, wy + 6))
 label(X[2] + BW / 2, gy + 5, 'only the design carries over')
 
 out.append('<text x="%d" y="%d" class="cap">Every day: using the hub</text>' % (X[0], Y[2] - 18))
@@ -102,20 +103,21 @@ kx = X[0]
 for i, (k, t) in enumerate([('people', 'People'), ('hub', 'The hub and what it keeps'), ('claude', 'Claude'), ('guard', 'Automatic guards'), ('client', 'The client tool'), ('todo', 'To do, once')]):
     xx = kx + [0, 110, 340, 450, 630, 800][i]
     out.append('<rect x="%d" y="%d" width="22" height="22" rx="5" fill="%s"/><text x="%d" y="%d" class="key">%s</text>' % (xx, ky, COL[k], xx + 32, ky + 16, t))
-out.append('<rect x="%d" y="%d" width="120" height="22" rx="11" fill="#eee"/><text x="%d" y="%d" text-anchor="middle" class="tg">tool name</text><text x="%d" y="%d" class="key">The strip on a box names the tool that runs that step.</text>' % (kx + 960, ky, kx + 1020, ky + 16, kx + 1092, ky + 16))
+out.append('<rect x="%d" y="%d" width="120" height="22" rx="11" fill="#E4DFD4"/><text x="%d" y="%d" text-anchor="middle" class="tg">tool name</text><text x="%d" y="%d" class="key">The strip on a box names the tool that runs that step.</text>' % (kx + 960, ky, kx + 1020, ky + 16, kx + 1092, ky + 16))
 out.append('<text x="%d" y="%d" class="key">Dashed arrows: planned, and not built yet. Nate and Pat are set up to build changes too; their first one has not been made yet.</text>' % (kx, ky + 56))
 
 page = '''<!doctype html><html><head><meta charset="utf-8"><title>How the Beam hub works</title>
-<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
-<style>html,body{margin:0;background:#fff}svg{display:block;font-family:Jost,"Avenir Next",Avenir,"Helvetica Neue",Arial,sans-serif}
-.h1{font-size:44px;font-weight:500;fill:#111}.intro{font-size:17px;fill:#111}.bt{font-size:15.5px;font-weight:600;fill:#111}.bd{font-size:14.5px;fill:#161616}
-.al{font-size:13px;fill:#111}.cap{font-size:15px;font-weight:500;fill:#555}.key{font-size:15px;fill:#111}.cap2{font-size:17px;font-weight:600;fill:#111}.wall{font-size:16px;font-weight:600;fill:#B3261E}.tg{font-size:12.5px;font-weight:500;fill:#222}</style></head><body>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#F7F4EE}svg{display:block;font-family:Inter,"Helvetica Neue",Arial,sans-serif}
+.h1{font-family:Newsreader,Georgia,serif;font-size:50px;font-weight:500;letter-spacing:-.5px;fill:#17191C}.intro{font-size:16.5px;fill:#17191C}.bt{font-size:14.5px;font-weight:600;fill:#17191C}.bd{font-size:13.5px;fill:#17191C}
+.al{font-size:13px;fill:#17191C}.cap{font-size:15px;font-weight:500;fill:#55585D}.key{font-size:15px;fill:#17191C}.cap2{font-size:17px;font-weight:600;fill:#17191C}.wall{font-size:16px;font-weight:600;fill:#6B1F2A}.tg{font-size:12.5px;font-weight:500;fill:#17191C}</style></head><body>
 <svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">
 <defs><pattern id="g" width="90" height="90" patternUnits="userSpaceOnUse"><path d="M90 0H0V90" fill="none" stroke="#f1f1f1"/></pattern>
-<marker id="a" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="9" markerHeight="9" orient="auto"><path d="M2 2L9 6L2 10" fill="none" stroke="#111" stroke-width="1.6"/></marker>
-<marker id="b" viewBox="0 0 12 12" refX="3" refY="6" markerWidth="9" markerHeight="9" orient="auto"><path d="M10 2L3 6L10 10" fill="none" stroke="#111" stroke-width="1.6"/></marker></defs>
-<rect width="100%%" height="100%%" fill="#fff"/><rect width="100%%" height="100%%" fill="url(#g)"/>
-<text x="60" y="88" class="h1">How the Beam hub works</text>
+<marker id="a" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="9" markerHeight="9" orient="auto"><path d="M2 2L9 6L2 10" fill="none" stroke="#17191C" stroke-width="1.6"/></marker>
+<marker id="b" viewBox="0 0 12 12" refX="3" refY="6" markerWidth="9" markerHeight="9" orient="auto"><path d="M10 2L3 6L10 10" fill="none" stroke="#17191C" stroke-width="1.6"/></marker></defs>
+<rect width="100%%" height="100%%" fill="#F7F4EE"/>
+<rect x="61" y="36" width="34" height="6" fill="#6B1F2A"/>
+<text x="60" y="92" class="h1">How the Beam hub works</text>
 <text x="60" y="132" class="intro">The hub is where the three of us run the company: what we have, what we think, what we agreed and who is doing what.</text>
 <text x="60" y="156" class="intro">We use it by posting, uploading and logging meetings. We change it, and build new tools, by asking Claude in plain words.</text>
 <text x="60" y="180" class="intro">Clients never use the hub. A tool for a client is a separate thing behind a wall, so their answers and their business stay secret.</text>
