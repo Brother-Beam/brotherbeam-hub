@@ -203,7 +203,7 @@ function who2(x) { return (x && x.by && x.by !== 'someone') ? x.by : 'Someone'; 
 // every "background" style stripped and every bgcolor attribute intact, which would have
 // left white text on a white page.
 function mailButton(label, href) {
-  return '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="' + C.ink + '" style="background-color:' + C.ink + ';border-radius:999px;">'
+  return '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="' + C.ink + '" style="background-color:' + C.ink + ';border-radius:4px;">'
     + '<a href="' + href + '" style="margin:0;font-family:' + FONT + ';display:inline-block;color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;padding:13px 26px;">' + esc(label) + '</a>'
     + '</td></tr></table>';
 }
@@ -227,11 +227,8 @@ function alertShell(o) {
     + '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">' + esc(o.preheader || '') + '</div>'
     + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="' + C.paper + '" style="background-color:' + C.paper + ';"><tr><td align="center" style="padding:24px 12px;">'
     + '<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="' + C.surface + '" style="width:100%;max-width:600px;background-color:' + C.surface + ';border:1px solid ' + C.line + ';border-radius:12px;">'
-    + '<tr><td bgcolor="' + C.ink + '" style="background-color:' + C.ink + ';padding:20px 28px;border-radius:11px 11px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-    + '<td style="' + P + 'font-size:15px;letter-spacing:.24em;color:#ffffff;">BEAM</td>'
-    + '<td align="right" style="' + P + 'font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9aa6b2;">The hub &middot; ' + esc(o.tag) + '</td>'
-    + '</tr></table></td></tr>'
-    + '<tr><td style="padding:26px 28px 0;"><div style="' + P + 'font-size:23px;line-height:1.25;font-weight:300;color:' + C.ink + ';">' + esc(o.headline) + '</div></td></tr>'
+    + mailTop(esc(o.tag))
+    + '<tr><td style="padding:26px 28px 0;"><div style="margin:0;font-family:' + SERIF + ';font-size:25px;line-height:1.25;font-weight:400;color:' + C.ink + ';">' + esc(o.headline) + '</div></td></tr>'
     + o.blocks
     + '<tr><td style="padding:24px 28px 0;">' + mailButton(o.button, o.href) + '</td></tr>'
     + '<tr><td style="padding:20px 28px 28px;"><div style="' + P + 'font-size:12px;line-height:1.6;color:' + C.faint + ';">' + esc(o.foot) + '</div></td></tr>'
@@ -841,10 +838,10 @@ export function shownByBrowser(kind, contentType) {
 // page can turn up inside the Library's viewer, so its link opens in the whole window.
 export function filePage(title, text, link) {
   return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Beam</title>'
-    + '<body style="font-family:Jost,system-ui,sans-serif;background:#F3F5F7;color:#141B22;margin:0;padding:48px 20px;">'
-    + '<div style="max-width:460px;margin:0 auto;"><h1 style="font-weight:300;font-size:30px;margin:0 0 10px;">' + esc(title) + '</h1>'
-    + '<p style="color:#5A6775;font-size:15px;line-height:1.55;margin:0 0 18px;">' + esc(text) + '</p>'
-    + '<p style="font-size:14px;margin:0;"><a href="' + esc(link.href) + '" target="_top" style="color:#1F5EFF;">' + esc(link.text) + '</a></p></div></body>';
+    + '<body style="font-family:Inter,system-ui,-apple-system,sans-serif;background:#F7F4EE;color:#17191C;margin:0;padding:48px 20px;">'
+    + '<div style="max-width:460px;margin:0 auto;"><h1 style="font-family:Newsreader,Georgia,serif;font-weight:500;font-size:32px;margin:0 0 10px;">' + esc(title) + '</h1>'
+    + '<p style="color:#55585D;font-size:15px;line-height:1.55;margin:0 0 18px;">' + esc(text) + '</p>'
+    + '<p style="font-size:14px;margin:0;"><a href="' + esc(link.href) + '" target="_top" style="color:#6B1F2A;">' + esc(link.text) + '</a></p></div></body>';
 }
 export const FILE_GONE = filePage('That file is no longer in Our Library', 'Someone removed it after this link was made. If you need it, ask whoever posted it to add it again.', { href: '/documents.html', text: 'Open Our Library' });
 
@@ -1215,13 +1212,26 @@ export function parseRecipients(str) {
 
 export const WINDOW_DAYS = 7;
 const STATUS = {
-  todo: ['Not started', '#98A4B0'],
-  progress: ['In progress', '#1F5EFF'],
+  todo: ['Not started', '#6E7175'],
+  progress: ['In progress', '#94671C'],
   blocked: ['Blocked', '#B3382C'],
-  done: ['Done', '#0FA37F'],
+  done: ['Done', '#2F6B55'],
 };
-const C = { ink: '#141B22', muted: '#5A6775', faint: '#98A4B0', line: '#DDE3E9', hair: '#EAEEF2', paper: '#F3F5F7', accent: '#1F5EFF', surface: '#FFFFFF' };
+const C = { ink: '#17191C', muted: '#55585D', faint: '#6E7175', line: '#E4DFD4', hair: '#ECE8DF', paper: '#F7F4EE', accent: '#6B1F2A', surface: '#FFFFFF' };
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
+// The name and the headline are in a serif, as on the pages. Mail programs do not load the
+// pages' own typefaces, so this is the serif every one of them has.
+const SERIF = "Georgia, 'Times New Roman', Times, serif";
+// The top of every email: the short bar, the name under it, and on the right what kind of
+// email this is. The bar's colour is on a table cell, which is where Gmail keeps a colour.
+function mailTop(tag) {
+  const P = 'margin:0;font-family:' + FONT + ';';
+  return '<tr><td bgcolor="' + C.surface + '" style="background-color:' + C.surface + ';padding:22px 28px 16px;border-bottom:1px solid ' + C.line + ';border-radius:11px 11px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
+    + '<td><table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="' + C.accent + '" width="18" height="3" style="background-color:' + C.accent + ';font-size:0;line-height:0;">&nbsp;</td></tr></table>'
+    + '<div style="margin:0;font-family:' + SERIF + ';font-size:25px;line-height:1.1;padding-top:5px;color:' + C.ink + ';">Beam</div></td>'
+    + '<td align="right" valign="bottom" style="' + P + 'font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:' + C.faint + ';">The hub &middot; ' + tag + '</td>'
+    + '</tr></table></td></tr>';
+}
 
 function fmt(t, opts, tz) { return new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: tz || TZ }, opts)).format(new Date(t)); }
 function dayShort(t) { return fmt(t, { month: 'short', day: 'numeric' }); }
@@ -1434,12 +1444,9 @@ export function compose(data, nowMs, opts) {
     + '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">' + esc(preheader) + '</div>'
     + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="' + C.paper + '" style="background-color:' + C.paper + ';"><tr><td align="center" style="padding:24px 12px;">'
     + '<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="' + C.surface + '" style="width:100%;max-width:600px;background-color:' + C.surface + ';border:1px solid ' + C.line + ';border-radius:12px;">'
-    + '<tr><td bgcolor="' + C.ink + '" style="background-color:' + C.ink + ';padding:20px 28px;border-radius:11px 11px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-    + '<td style="' + P + 'font-size:15px;letter-spacing:.24em;color:#ffffff;">BEAM</td>'
-    + '<td align="right" style="' + P + 'font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9aa6b2;">The hub &middot; ' + (daily ? 'daily' : 'weekly') + '</td>'
-    + '</tr></table></td></tr>'
+    + mailTop((daily ? 'daily' : 'weekly'))
     + '<tr><td style="padding:28px 28px 0;">'
-    + '<div style="' + P + 'font-size:25px;line-height:1.25;font-weight:300;color:' + C.ink + ';">' + (daily ? 'What changed in the hub' : 'Our week in the hub') + '</div>'
+    + '<div style="margin:0;font-family:' + SERIF + ';font-size:25px;line-height:1.25;font-weight:400;color:' + C.ink + ';">' + (daily ? 'What changed in the hub' : 'Our week in the hub') + '</div>'
     + '<div style="' + P + 'font-size:13px;color:' + C.faint + ';margin-top:6px;">' + esc(range) + '</div>'
     + '<div style="' + P + 'font-size:15px;line-height:1.55;color:' + C.ink + ';margin-top:14px;">' + esc(intro) + '</div>'
     + '</td></tr>'

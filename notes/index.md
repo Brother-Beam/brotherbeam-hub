@@ -3,7 +3,7 @@
 One line per note: file | what is in it | open it when. Paths start at the top folder of the repo.
 
 - notes/suggestion-loop.md | the suggestions queue, `whatsnew.json` entries, `resolves`, `declined`, `moved` | before any change to the hub, and whenever a suggestion is built, passed on or moved
-- notes/pages.md | the seven pages, the nav, the brand colours and font | adding or restyling a page, or changing the nav
+- notes/pages.md | the seven pages, the nav, the brand: the logo, the three colours, the two typefaces | adding or restyling a page, or changing the nav
 - notes/writing.md | Nate's writing standard, and the wording that is the founders' to decide | writing anything a founder will read: page copy, `whatsnew.json`, an email
 - notes/shared-files.md | `hub.js` (Suggest a change, What's new, `BeamLibrary`), `whatsnew.json`, `roadmap.json` | touching one of those three files, or adding something every page needs
 - notes/backend.md | every endpoint in `api/` and what it takes, the `_lib` files, the one-small-action rule | adding or changing an endpoint, or finding where a rule lives

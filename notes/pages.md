@@ -8,6 +8,18 @@ Each page is one self-contained file: inline `<style>` with the brand tokens, th
 
 The Guide shows **How the hub works** (`how-the-hub-works.png`, added 2026-12-19 on Mike's word): one picture of using the hub, changing it, the tools underneath, the six set-up steps for Nate and Pat, and the wall around a tool for clients. It is drawn by `tools/hub-map.py`, which writes an `index.html`; a headless Chrome screenshot of that at 1700 x 2150, scale 2, is the picture. When how the hub works changes, change the script and render it again. Mike's rule for it: client answers never go in the hub, and a client tool is a separate thing (the hub is for the basics and for trying ideas on ourselves).
 
-Nav is three color-coded groups separated by `.divi` dividers, with neon hover/active glow (cyan `#2DE2E6`, hot pink `#FF2E88`, purple `#B14EFF`). It is duplicated in each page's markup + `<style>`; change all seven together.
+Nav is a light bar: the name on the left and three groups of links separated by `.divi` hairlines. A link is muted, and the page you are on is ink with an oxblood line under it. It is duplicated in each page's markup + `<style>`; change all seven together.
 
-Brand: font **Jost**. Tokens per page — paper `#F3F5F7`, ink `#141B22`, muted `#5A6775`, accent `#1F5EFF`, good `#0FA37F`, ochre `#B7791F`. Keep `noindex` on every page. Voice: plain complete sentences, first person plural.
+**The brand (2026-12-19, chosen by Mike from three examples drawn after research into the best logos and identities).** The logo is the word **Beam** in a serif under one short oxblood bar (a beam in the structural sense). There is no symbol and no picture of light. Rules:
+
+- *Three colours.* A warm off-white page (paper `#F7F4EE`), near-black text (ink `#17191C`), and one accent, oxblood `#6B1F2A`, used sparingly: the bar, links, the line under the current page. The main buttons are ink, not the accent. Supporting tokens: muted `#55585D`, faint `#6E7175` (dark enough to read: small grey text must stay at 4.5 to 1 on the paper), line `#E4DFD4`, hair `#ECE8DF`, soft `#F1EDE5`.
+- *Colours with a job, not brand colours:* good `#2F6B55` (done, Pat), ochre `#94671C` (in progress, the suggestions queue, Mike), warn `#B3382C` (blocked, errors). In progress is ochre so that it cannot be taken for blocked beside the oxblood.
+- *Two typefaces.* **Newsreader** (`--serif`) for the name and the headings (`h1`, and `h2` on the Vision); **Inter** (`--font`) for everything else. No third typeface, no weight under 400.
+- *No glow, no gradients, no neon, light pages only.* Shadows are one faint line. Corners are 8px on cards and 4px on the main buttons.
+- *The name is written "Beam",* never in capitals, and the bar goes above its first letter: `.bar .brand` in the nav, `h1::before` on the Vision, `mailTop()` in the emails, `favicon.svg` (a B under the bar).
+- *Emails* use the same colours (`C` in `api/_lib/logic.js`) with Georgia for the name and the headline, because mail programs do not load the pages' typefaces.
+- *Do not change it.* The research behind the choice (`reports/Best logos and branding principles.md` in the folder above the repo, on Mike's Mac) found that a brand earns trust by staying the same. A change to the logo, the three colours or the two typefaces is the founders' decision.
+
+Not yet in the new look: the picture on the Guide (`how-the-hub-works.png`, drawn by `tools/hub-map.py` in the old typeface and its own colours), and **Suggest a change**, which stays a dark strip on purpose (`notes/shared-files.md`).
+
+Keep `noindex` on every page. Voice: plain complete sentences, first person plural.

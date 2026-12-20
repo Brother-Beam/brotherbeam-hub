@@ -7,35 +7,35 @@
     <title>Beam &middot; How I built this</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <style>
       :root {
-        --paper:#F3F5F7; --surface:#FFFFFF; --ink:#141B22; --muted:#5A6775; --faint:#98A4B0;
-        --line:#DDE3E9; --hair:#EAEEF2; --soft:#EEF1F5; --accent:#1F5EFF; --good:#0FA37F; --ochre:#B7791F;
-        --shadow:0 1px 2px rgba(20,27,34,.04), 0 18px 40px -18px rgba(20,27,34,.13);
-        --font:"Jost","Futura","Century Gothic","Avenir Next",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+        --paper:#F7F4EE; --surface:#FFFFFF; --ink:#17191C; --muted:#55585D; --faint:#6E7175;
+        --line:#E4DFD4; --hair:#ECE8DF; --soft:#F1EDE5; --accent:#6B1F2A; --good:#2F6B55; --ochre:#94671C;
+        --shadow:0 1px 2px rgba(23,25,28,.05);
+        --font:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+        --serif:"Newsreader","Iowan Old Style",Georgia,"Times New Roman",serif;
       }
       * { box-sizing:border-box; }
       html, body { margin:0; }
       body { background:var(--paper); color:var(--ink); font-family:var(--font); font-weight:400; line-height:1.6; letter-spacing:.005em; -webkit-font-smoothing:antialiased; }
 
-      .bar { background:var(--ink); color:rgba(255,255,255,.72); font-size:11px; letter-spacing:.16em; text-transform:uppercase; }
+      .bar { background:var(--paper); color:var(--muted); font-size:13px; border-bottom:1px solid var(--line); }
       .bar .in { max-width:760px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; gap:10px 18px; flex-wrap:wrap; padding:11px max(16px,env(safe-area-inset-right,0px)) 11px max(16px,env(safe-area-inset-left,0px)); }
-      .bar .brand { display:flex; align-items:center; gap:8px; color:#fff; font-weight:400; letter-spacing:.24em; }
-      .bar .brand i { width:8px; height:8px; border-radius:2px; background:var(--accent); display:inline-block; }
+      .bar .brand { display:inline-flex; flex-direction:column; align-items:flex-start; gap:4px; color:var(--ink); font-family:var(--serif); font-weight:500; font-size:23px; line-height:1; letter-spacing:-.01em; text-decoration:none; }
+      .bar .brand i { width:17px; height:3px; background:var(--accent); display:block; }
       .nav { display:flex; align-items:center; gap:10px 13px; flex-wrap:wrap; }
       .nav .grp { display:inline-flex; align-items:center; gap:10px 13px; }
-      .nav .grp-a { --neon:#2DE2E6; } .nav .grp-b { --neon:#FF2E88; } .nav .grp-c { --neon:#B14EFF; }
-      .nav .divi { width:1px; align-self:center; height:15px; background:linear-gradient(180deg,transparent,rgba(255,255,255,.4),transparent); }
-      .nav a { color:color-mix(in srgb, var(--neon,#9aa6b2) 30%, #8d99a6); text-decoration:none; font-weight:500; letter-spacing:.14em; position:relative; padding:3px 1px; transition:color .18s ease, text-shadow .18s ease; }
-      .nav a:hover, .nav a.on { color:var(--neon,#fff); text-shadow:0 0 6px var(--neon), 0 0 15px color-mix(in srgb, var(--neon) 65%, transparent); }
-      .nav a.on::after { content:""; position:absolute; left:0; right:0; bottom:-4px; height:2px; border-radius:2px; background:var(--neon); box-shadow:0 0 6px var(--neon), 0 0 12px var(--neon); }
+      .nav .divi { width:1px; align-self:center; height:14px; background:var(--line); }
+      .nav a { color:var(--muted); text-decoration:none; font-weight:500; position:relative; padding:3px 1px; transition:color .15s ease; }
+      .nav a:hover, .nav a.on { color:var(--ink); }
+      .nav a.on::after { content:""; position:absolute; left:0; right:0; bottom:-4px; height:2px; background:var(--accent); }
       @media (max-width:720px){ .nav .divi { display:none; } }
 
       .wrap { max-width:760px; margin:0 auto; padding-left:max(18px,env(safe-area-inset-left,0px)); padding-right:max(18px,env(safe-area-inset-right,0px)); padding-block:36px 64px; }
       .kick { font-size:11px; font-weight:500; letter-spacing:.3em; text-transform:uppercase; color:var(--faint); margin:0 0 12px; }
-      h1 { font-weight:300; font-size:clamp(30px,7vw,44px); letter-spacing:.04em; margin:0; }
+      h1 { font-family:var(--serif); font-weight:500; font-size:clamp(32px,7vw,46px); line-height:1.12; letter-spacing:-.015em; margin:0; }
       .sub { color:var(--muted); font-size:15px; margin:14px 0 0; max-width:58ch; }
 
       .sec { margin-top:44px; }
@@ -56,7 +56,7 @@
 
       .step { display:grid; grid-template-columns:34px 1fr; gap:14px; align-items:start; padding:14px 0; border-bottom:1px solid var(--hair); }
       .step:last-child { border-bottom:0; }
-      .step .n { font-weight:300; font-size:24px; line-height:1; color:var(--accent); }
+      .step .n { font-weight:400; font-size:24px; line-height:1; color:var(--accent); }
       .step .t { font-size:15px; font-weight:500; }
       .step .d { font-size:14px; color:var(--muted); margin-top:4px; }
       .step .d b { color:var(--ink); font-weight:500; }
@@ -74,7 +74,7 @@
   <body>
     <div class="bar">
       <div class="in">
-        <span class="brand"><i></i>BEAM</span>
+        <a class="brand" href="index.html"><i></i>Beam</a>
         <nav class="nav">
           <span class="grp grp-a">
             <a href="guide.html">Guide</a>

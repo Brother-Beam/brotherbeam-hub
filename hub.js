@@ -41,8 +41,8 @@
   // The first rule is for a page shorter than the window: whatever is left below the strip
   // is the strip's own colour, so it never sits in the middle of the page with paper under it.
   var CSS = ''
-    + 'html{background:var(--ink,#141B22);}'
-    + '.fbk-wrap{background:var(--ink,#141B22);border-top:3px solid var(--ochre,#B7791F);color:rgba(255,255,255,.66);font-family:var(--font,sans-serif);color-scheme:dark;}'
+    + 'html{background:var(--ink,#17191C);}'
+    + '.fbk-wrap{background:var(--ink,#17191C);border-top:3px solid var(--ochre,#94671C);color:rgba(255,255,255,.66);font-family:var(--font,sans-serif);color-scheme:dark;}'
     + '.fbk{max-width:760px;margin:0 auto;padding:22px max(18px,env(safe-area-inset-right,0px)) calc(26px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));}'
     + '.fbk-head{display:flex;align-items:center;gap:14px 26px;flex-wrap:wrap;}'
     + '.fbk-say{flex:1 1 320px;min-width:0;}'
@@ -52,7 +52,7 @@
     + '.fbk-hint b{font-weight:500;color:#fff;}'
     + '.fbk a{color:' + TONE + ';text-decoration:underline;text-underline-offset:2px;white-space:nowrap;}'
     + '.fbk-open{font:inherit;font-weight:500;letter-spacing:.12em;text-transform:uppercase;font-size:12px;white-space:nowrap;color:' + TONE + ';background:transparent;border:1px solid ' + TONE + ';border-radius:999px;padding:10px 22px;cursor:pointer;}'
-    + '.fbk-open:hover{background:' + TONE + ';color:var(--ink,#141B22);}'
+    + '.fbk-open:hover{background:' + TONE + ';color:var(--ink,#17191C);}'
     + '.fbk-open:focus-visible,.fbk-go:focus-visible{outline:2px solid #fff;outline-offset:2px;}'
     + '.fbk-form{margin-top:18px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);}'
     + '.fbk-form[hidden]{display:none;}'
@@ -64,13 +64,13 @@
     + '.fbk-name:focus,.fbk-text:focus{outline:2px solid ' + TONE + ';outline-offset:1px;border-color:transparent;}'
     + '.fbk-as{font-size:12px;color:rgba(255,255,255,.5);}'
     + '.fbk-foot{display:flex;align-items:center;gap:14px;margin-top:12px;}'
-    + '.fbk-go{font:inherit;font-weight:500;letter-spacing:.12em;text-transform:uppercase;font-size:12px;background:' + TONE + ';color:var(--ink,#141B22);border:0;border-radius:999px;padding:11px 26px;cursor:pointer;}'
+    + '.fbk-go{font:inherit;font-weight:500;letter-spacing:.12em;text-transform:uppercase;font-size:12px;background:' + TONE + ';color:var(--ink,#17191C);border:0;border-radius:999px;padding:11px 26px;cursor:pointer;}'
     + '.fbk-go[disabled]{opacity:.55;cursor:default;}'
     + '.fbk-count{font-size:11px;color:rgba(255,255,255,.5);}'
     + '.fbk-count.near{color:#FF9C8F;}'
     + '.fbk-stat{font-size:12.5px;line-height:1.5;color:#6FE0C2;margin:10px 0 0;min-height:18px;}'
     + '.fbk-stat.err{color:#FF9C8F;}'
-    + '.nav a .hub-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-left:6px;vertical-align:middle;background:var(--neon,#2DE2E6);box-shadow:0 0 6px var(--neon,#2DE2E6),0 0 12px var(--neon,#2DE2E6);}';
+    + '.nav a .hub-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-left:6px;vertical-align:middle;background:var(--accent,#6B1F2A);}';
 
   // ------------------------------------------------------------ Suggest a change
   function suggestBox() {

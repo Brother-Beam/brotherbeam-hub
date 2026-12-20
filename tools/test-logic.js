@@ -467,8 +467,8 @@ group('Activity alerts: the emails');
   ok(all.every((m) => m.text.indexOf('<td') < 0 && m.text.indexOf('style=') < 0), 'with a clean plain-text version');
   const everyEmail = all.map((m) => m.html).concat([L.composeAlert([{ id: 'fa00000001', by: 'Nate', at: t0, text: 'x', page: 'guide' }], 1, NOW).html, L.compose(busy, NOW).html]);
   ok(everyEmail.every((h) => !/background\s*:/.test(h)), 'no email uses the "background" style that Gmail strips');
-  ok(everyEmail.every((h) => /<td bgcolor="#141B22" style="background-color:#141B22;border-radius:999px;"><a href="https:\/\/brotherbeam-hub\.vercel\.app\//.test(h)), 'every button\'s dark fill sits on a table cell, where Gmail keeps it');
-  ok(everyEmail.every((h) => h.indexOf('<body bgcolor="#F3F5F7"') > 0 && h.indexOf('cellspacing="0" bgcolor="#FFFFFF"') > 0), 'and the page and card colours are set the same way');
+  ok(everyEmail.every((h) => /<td bgcolor="#17191C" style="background-color:#17191C;border-radius:4px;"><a href="https:\/\/brotherbeam-hub\.vercel\.app\//.test(h)), 'every button\'s dark fill sits on a table cell, where Gmail keeps it');
+  ok(everyEmail.every((h) => h.indexOf('<body bgcolor="#F7F4EE"') > 0 && h.indexOf('cellspacing="0" bgcolor="#FFFFFF"') > 0), 'and the page and card colours are set the same way');
 }
 
 // ---------------------------------------------------------------- the outbox
@@ -777,7 +777,7 @@ group('The board: the emails about a post');
 
   ok(all.every((x) => !/undefined|NaN|\[object Object\]/.test(x.subject + x.html + x.text)), 'no junk in any of them');
   ok(all.every((x) => (x.html.match(/<table/g) || []).length === (x.html.match(/<\/table>/g) || []).length && (x.html.match(/<div/g) || []).length === (x.html.match(/<\/div>/g) || []).length), 'every one is well-formed');
-  ok(all.every((x) => !/background\s*:/.test(x.html) && /<td bgcolor="#141B22" style="background-color:#141B22;border-radius:999px;"><a href="https:\/\/brotherbeam-hub\.vercel\.app\//.test(x.html)), 'and keeps its colours in Gmail');
+  ok(all.every((x) => !/background\s*:/.test(x.html) && /<td bgcolor="#17191C" style="background-color:#17191C;border-radius:4px;"><a href="https:\/\/brotherbeam-hub\.vercel\.app\//.test(x.html)), 'and keeps its colours in Gmail');
 
   // The daily and weekly emails: a reply says what it answers, and every post links to its topic.
   const posts = [{ by: 'Pat', at: ago(0.5), text: 'Topic about pricing' }];
