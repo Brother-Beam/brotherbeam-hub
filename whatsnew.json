@@ -1,5 +1,6 @@
 {
   "entries": [
+    {"id": "library-pictures", "at": "2026-12-20T00:07:00Z", "title": "Folders and files look different in Our Library", "what": "A folder now has a blue folder picture and a light blue background, and the picture opens when the folder does. A file has a sheet of paper beside it with its kind on it, such as PDF or PNG.", "suggestedBy": "Mike"},
     {
       "id": "hub-map",
       "at": "2026-12-19T20:17:00Z",
