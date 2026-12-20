@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Beam &middot; Making Things Real</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <style>
+      :root {
+        --paper:#F7F4EE; --surface:#FFFFFF; --ink:#17191C; --muted:#55585D; --faint:#6E7175;
+        --line:#E4DFD4; --hair:#ECE8DF; --soft:#F1EDE5; --accent:#6B1F2A; --good:#2F6B55; --ochre:#94671C;
+        --shadow:0 1px 2px rgba(23,25,28,.05);
+        --font:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+        --serif:"Newsreader","Iowan Old Style",Georgia,"Times New Roman",serif;
+      }
+      * { box-sizing:border-box; }
+      html, body { margin:0; }
+      body { background:var(--paper); color:var(--ink); font-family:var(--font); font-weight:400; line-height:1.6; letter-spacing:.005em; -webkit-font-smoothing:antialiased; }
+
+      .bar { background:var(--paper); color:var(--muted); font-size:13px; border-bottom:1px solid var(--line); }
+      .bar .in { max-width:760px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; gap:10px 18px; flex-wrap:wrap; padding:11px max(16px,env(safe-area-inset-right,0px)) 11px max(16px,env(safe-area-inset-left,0px)); }
+      .bar .brand { display:inline-flex; flex-direction:column; align-items:flex-start; gap:4px; color:var(--ink); font-family:var(--serif); font-weight:500; font-size:23px; line-height:1; letter-spacing:-.01em; text-decoration:none; }
+      .bar .brand i { width:17px; height:3px; background:var(--accent); display:block; }
+      .nav { display:flex; align-items:center; gap:10px 13px; flex-wrap:wrap; }
+      .nav .grp { display:inline-flex; align-items:center; gap:10px 13px; }
+      .nav .divi { width:1px; align-self:center; height:14px; background:var(--line); }
+      .nav a { color:var(--muted); text-decoration:none; font-weight:500; position:relative; padding:3px 1px; transition:color .15s ease; }
+      .nav a:hover, .nav a.on { color:var(--ink); }
+      .nav a.on::after { content:""; position:absolute; left:0; right:0; bottom:-4px; height:2px; background:var(--accent); }
+      @media (max-width:720px){ .nav .divi { display:none; } }
+
+      .wrap { max-width:760px; margin:0 auto; padding-left:max(18px,env(safe-area-inset-left,0px)); padding-right:max(18px,env(safe-area-inset-right,0px)); padding-block:36px 64px; }
+      .kick { font-size:11px; font-weight:500; letter-spacing:.3em; text-transform:uppercase; color:var(--faint); margin:0 0 12px; }
+      h1 { font-family:var(--serif); font-weight:500; font-size:clamp(32px,7vw,46px); line-height:1.12; letter-spacing:-.015em; margin:0; }
+      .sub { color:var(--muted); font-size:15px; margin:14px 0 0; max-width:58ch; }
+      [hidden] { display:none !important; }
+
+      /* The list. Each item is drawn by BeamReal.itemHtml in hub.js, the same as in the panel
+         under the button, and set in a card here. */
+      #items { margin-top:30px; display:grid; gap:12px; }
+      #items .mr-item { background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:8px; box-shadow:var(--shadow); padding:18px 20px; }
+      #items .mr-n { font-size:17px; }
+      #items .mr-go { font-size:14px; padding:11px 15px; }
+      .note { color:var(--faint); font-size:14px; margin-top:30px; }
+      .note b { color:var(--ink); font-weight:500; }
+
+      /* One suggestion, walked through a picture at a time. */
+      .back { display:inline-block; font-size:13px; font-weight:500; color:var(--accent); text-decoration:none; margin:0 0 22px; }
+      .back:hover { text-decoration:underline; text-underline-offset:2px; }
+      .msg { margin-top:26px; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:20px 22px; font-size:15px; color:var(--muted); }
+      .msg b { color:var(--ink); font-weight:500; }
+      .msg .go { display:inline-block; margin-top:14px; font-size:14px; font-weight:500; line-height:1; color:#fff; background:var(--ink); border-radius:4px; padding:11px 15px; text-decoration:none; }
+      .deck { margin-top:26px; scroll-margin-top:14px; }
+      .d-frame { display:block; color:inherit; text-decoration:none; background:var(--paper); border:1px solid var(--line); border-radius:8px; overflow:hidden; min-height:180px; }
+      .d-frame img { display:block; width:100%; height:auto; }
+      .d-bad { padding:28px 22px; font-size:15px; color:var(--muted); }
+      /* Back and Next are above the picture, so they stay where they are when a tall picture
+         follows a short one. */
+      .d-ctl { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+      .d-step { font:inherit; font-size:14px; font-weight:500; line-height:1; border-radius:4px; padding:12px 18px; cursor:pointer; min-width:104px; }
+      .d-prev { color:var(--ink); background:var(--surface); border:1px solid var(--line); }
+      .d-prev:hover { border-color:var(--ink); }
+      .d-next { color:#fff; background:var(--ink); border:1px solid var(--ink); }
+      .d-step[disabled] { opacity:.4; cursor:default; }
+      .d-step:focus-visible, .d-dot:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+      .d-dots { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; }
+      .d-dot { font:inherit; font-size:12px; font-weight:500; line-height:1; width:26px; height:26px; padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; color:var(--muted); background:transparent; border:1px solid var(--line); cursor:pointer; }
+      .d-dot:hover { border-color:var(--ink); color:var(--ink); }
+      .d-dot.on { color:#fff; background:var(--accent); border-color:var(--accent); }
+      /* On a phone there is no room for a dot a picture, so the count is shown instead. */
+      .d-count { display:none; font-size:13px; color:var(--muted); white-space:nowrap; }
+      .d-foot { margin-top:18px; font-size:13.5px; color:var(--faint); }
+      .d-foot a { color:var(--accent); text-decoration:none; }
+      .d-foot a:hover { text-decoration:underline; text-underline-offset:2px; }
+      .foot { margin-top:54px; color:var(--faint); font-size:12px; }
+      @media (max-width:520px){ .d-dots { display:none; } .d-count { display:block; } .d-step { min-width:88px; padding:12px 14px; } }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <div class="in">
+        <a class="brand" href="index.html"><i></i>Beam</a>
+        <nav class="nav">
+          <span class="grp grp-a">
+            <a href="guide.html">Guide</a>
+            <a href="index.html">Our Vision</a>
+          </span>
+          <span class="divi"></span>
+          <span class="grp grp-b">
+            <a href="progress.html">Our RoadMap</a>
+            <a href="board.html">Message Board</a>
+            <a href="documents.html">Our Library</a>
+            <a href="meetings.html">Meeting Minutes</a>
+          </span>
+          <span class="divi"></span>
+          <span class="grp grp-c">
+            <a href="build.html">How I built this 🧠💡</a>
+          </span>
+        </nav>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <!-- The list: what we still have to define. -->
+      <div id="list-view">
+        <p class="kick">Making Things Real</p>
+        <h1>What we still have to define</h1>
+        <p class="sub">The things the three of us have to decide before Beam is a real company. Under each one is what one of us has suggested.</p>
+        <div id="items"><div class="msg" style="margin-top:0">Loading&hellip;</div></div>
+        <p class="note">To put something else on this list, use <b>Suggest a change</b> at the foot of the page.</p>
+      </div>
+
+      <!-- One suggestion: its pictures from Our Library, one at a time. -->
+      <div id="walk-view" hidden>
+        <a class="back" href="real.html">Back to Making Things Real</a>
+        <p class="kick" id="w-kick"></p>
+        <h1 id="w-title"></h1>
+        <div class="msg" id="w-msg" hidden></div>
+        <div class="deck" id="w-deck" hidden>
+          <div class="d-ctl">
+            <button type="button" class="d-step d-prev" id="d-prev">Back</button>
+            <div class="d-dots" id="d-dots"></div>
+            <span class="d-count" id="d-count" role="status" aria-live="polite"></span>
+            <button type="button" class="d-step d-next" id="d-next">Next</button>
+          </div>
+          <a class="d-frame" id="d-frame" target="_blank" rel="noopener"><img id="d-img" alt="" /></a>
+          <p class="d-foot">The arrow keys on a keyboard work too. Click a picture to open it full size. The pictures are in <a id="d-lib">Our Library</a>. To say what you think, post on the <a href="board.html">Message Board</a>.</p>
+        </div>
+      </div>
+
+      <p class="foot">Beam &middot; shared across the three of us</p>
+    </div>
+
+    <script>
+      // Making Things Real, as a page. With nothing after "#" it is the list, read from
+      // real.json through BeamReal in hub.js. With "#<suggestion id>" it walks through that
+      // suggestion: the pictures in its folder in Our Library, in the order of their names,
+      // one at a time. "#<suggestion id>/3" opens it at the third picture.
+      //
+      // The pictures are in Our Library and not in this page because the repo is public and
+      // what they say is not (Mike, 2026-12-19). So nothing here knows what a picture shows:
+      // a picture's title is its file name, and its words are in the picture.
+      (function () {
+        'use strict';
+        var PICTURE = /\.(png|jpe?g|gif|webp)$/i;       // the endings viewKind() in api/_lib/logic.js calls an image
+        var $ = function (id) { return document.getElementById(id); };
+        function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+        // "3 - Every engagement.png" is shown as "Every engagement".
+        function title(name) { return String(name).replace(/\.[^.]+$/, '').replace(/^\s*\d+\s*[-.)]\s*/, '') || String(name); }
+        // Names in order, with numbers counted as numbers (2 before 10), as Our Library lists a folder.
+        function byName(a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }); }
+        function where() {
+          var h = ''; try { h = decodeURIComponent(location.hash.replace(/^#/, '')); } catch (e) { h = ''; }
+          var m = /^([^\/]*)(?:\/(\d+))?$/.exec(h) || [];
+          return { id: m[1] || '', n: m[2] ? parseInt(m[2], 10) : 1 };
+        }
+
+        var open = null;          // the suggestion being walked through: { item, s, slides, at }
+        var asked = 0;            // counts walks started, so an answer for an earlier one is dropped
+
+        function showList(items) {
+          $('walk-view').hidden = true; $('list-view').hidden = false; open = null;
+          document.title = 'Beam \u00b7 Making Things Real';
+          $('items').innerHTML = items.length ? items.map(window.BeamReal.itemHtml).join('')
+            : '<div class="msg" style="margin-top:0">Nothing is on the list yet.</div>';
+        }
+        function say(html) { $('w-deck').hidden = true; $('w-msg').hidden = false; $('w-msg').innerHTML = html; }
+
+        function draw() {
+          var sl = open.slides[open.at], L = window.BeamLibrary;
+          $('w-msg').hidden = true; $('w-deck').hidden = false;
+          $('d-count').textContent = (open.at + 1) + ' of ' + open.slides.length;
+          var frame = $('d-frame');
+          frame.href = L.view(sl.path);
+          frame.innerHTML = '<img id="d-img" alt="' + esc(title(sl.name)) + '" />';
+          var img = $('d-img');
+          img.onerror = function () { frame.removeAttribute('href'); frame.innerHTML = '<div class="d-bad">This picture could not be shown. Reload the page to try again. If it has been removed from Our Library, it will not come back.</div>'; };
+          img.src = L.show(sl.path);
+          $('d-prev').disabled = open.at === 0;
+          $('d-next').textContent = open.at === open.slides.length - 1 ? 'Start again' : 'Next';
+          var dots = $('d-dots').children;
+          for (var i = 0; i < dots.length; i++) { dots[i].className = 'd-dot' + (i === open.at ? ' on' : ''); if (i === open.at) dots[i].setAttribute('aria-current', 'true'); else dots[i].removeAttribute('aria-current'); }
+          // The next picture is fetched now, so Next shows it at once.
+          var nx = open.slides[open.at + 1]; if (nx) { var pre = new Image(); pre.src = L.show(nx.path); }
+          var want = '#' + encodeURIComponent(open.s.id) + (open.at ? '/' + (open.at + 1) : '');
+          if (location.hash !== want) { try { history.replaceState(null, '', want); } catch (e) { /* a file:// page: the address stays */ } }
+        }
+        function go(n) {
+          if (!open) return;
+          var was = open.at;
+          open.at = Math.max(0, Math.min(open.slides.length - 1, n));
+          draw();
+          // After a tall picture the window is scrolled down it: the next one starts at its top.
+          if (open.at !== was && $('w-deck').getBoundingClientRect().top < 0) $('w-deck').scrollIntoView();
+        }
+
+        function showWalk(item, s, n) {
+          var L = window.BeamLibrary, mine = ++asked;
+          $('list-view').hidden = true; $('walk-view').hidden = false; open = null;
+          $('w-kick').textContent = item.name;
+          $('w-title').textContent = window.BeamReal.label(s);
+          document.title = 'Beam \u00b7 ' + item.name + ': ' + window.BeamReal.label(s);
+          $('d-lib').href = L.folderPage(s.folder);
+          if (!L.unlocked()) {
+            say('These pictures are kept in <b>Our Library</b>, which asks for our password once on each device. Open it, then come back to this page.'
+              + '<br><a class="go" href="' + esc(L.folderPage(s.folder)) + '">Open Our Library</a>');
+            return;
+          }
+          say('Loading&hellip;');
+          L.list().then(function (files) {
+            if (mine !== asked) return;
+            var slides = files.filter(function (f) { return f.folder === s.folder && PICTURE.test(f.name); }).sort(byName);
+            if (!slides.length) {
+              say('The pictures for this are not in Our Library yet. They go in a folder named <b>' + esc(s.folder) + '</b>.');
+              return;
+            }
+            open = { item: item, s: s, slides: slides, at: 0 };
+            $('d-dots').innerHTML = slides.map(function (f, i) { return '<button type="button" class="d-dot" data-i="' + i + '" aria-label="Picture ' + (i + 1) + ': ' + esc(title(f.name)) + '">' + (i + 1) + '</button>'; }).join('');
+            go((n || 1) - 1);
+          }).catch(function (e) {
+            if (mine !== asked) return;
+            say('Could not read Our Library just now (' + esc(e && e.message ? e.message : 'no answer') + '). Reload the page to try again.');
+          });
+        }
+
+        function route() {
+          var w = where();
+          window.BeamReal.load().then(function (items) {
+            if (!w.id) { showList(items); return; }
+            for (var i = 0; i < items.length; i++) for (var j = 0; j < items[i].suggestions.length; j++) {
+              if (items[i].suggestions[j].id === w.id) {
+                // The same suggestion already open: only the picture changes.
+                if (open && open.s.id === w.id) { go(w.n - 1); return; }
+                showWalk(items[i], items[i].suggestions[j], w.n); return;
+              }
+            }
+            showList(items);                                    // an id that is not on the list
+          }).catch(function () {
+            $('walk-view').hidden = true; $('list-view').hidden = false;
+            $('items').innerHTML = '<div class="msg" style="margin-top:0">Could not load the list just now. Reload the page to try again.</div>';
+          });
+        }
+
+        // hub.js is deferred and comes after this script, so BeamReal and BeamLibrary exist
+        // by DOMContentLoaded and not before.
+        document.addEventListener('DOMContentLoaded', function () {
+          $('d-prev').addEventListener('click', function () { go(open.at - 1); });
+          $('d-next').addEventListener('click', function () { go(open && open.at === open.slides.length - 1 ? 0 : open.at + 1); });
+          $('d-dots').addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.d-dot'); if (b) go(parseInt(b.getAttribute('data-i'), 10)); });
+          document.addEventListener('keydown', function (e) {
+            if (!open || e.metaKey || e.ctrlKey || e.altKey) return;
+            var t = e.target && e.target.tagName; if (t === 'INPUT' || t === 'TEXTAREA') return;
+            if (e.key === 'ArrowRight') { e.preventDefault(); go(open.at + 1); }
+            if (e.key === 'ArrowLeft') { e.preventDefault(); go(open.at - 1); }
+          });
+          window.addEventListener('hashchange', route);
+          // Coming back from Our Library after putting the password in there: look again.
+          window.addEventListener('pageshow', function (e) { if (e.persisted) route(); });
+          document.addEventListener('visibilitychange', function () { if (!document.hidden && !open && !$('walk-view').hidden && window.BeamLibrary.unlocked()) route(); });
+          route();
+        });
+      })();
+    </script>
+    <script src="hub.js" defer></script>
+  </body>
+</html>

@@ -16,7 +16,7 @@ function report(ok, what, err) { checked++; if (!ok) bad++; print((ok ? '  ok   
 
 try { checkSyntax('hub.js'); report(true, 'hub.js'); } catch (e) { report(false, 'hub.js', String(e)); }
 
-['guide.html', 'index.html', 'progress.html', 'board.html', 'documents.html', 'meetings.html', 'build.html'].forEach(function (page) {
+['guide.html', 'index.html', 'progress.html', 'board.html', 'documents.html', 'meetings.html', 'build.html', 'real.html'].forEach(function (page) {
   var html = readFile(page), re = /<script([^>]*)>([\s\S]*?)<\/script>/g, m, n = 0;
   while ((m = re.exec(html))) {
     if (/\bsrc=/.test(m[1])) continue;
@@ -31,7 +31,7 @@ try { checkSyntax('hub.js'); report(true, 'hub.js'); } catch (e) { report(false,
   report((html.match(/<div/g) || []).length === (html.match(/<\/div>/g) || []).length, page + ' divs balanced');
 });
 
-['whatsnew.json', 'roadmap.json', 'vercel.json', 'package.json'].forEach(function (f) {
+['whatsnew.json', 'roadmap.json', 'real.json', 'vercel.json', 'package.json'].forEach(function (f) {
   try { JSON.parse(readFile(f)); report(true, f + ' is valid JSON'); } catch (e) { report(false, f, String(e)); }
 });
 
@@ -55,5 +55,30 @@ try {
   var ids = (rm.now || []).concat(rm.next || []).map(function (x) { return x.id; });
   report(ids.length > 0 && ids.every(Boolean) && new Set(ids).size === ids.length, 'roadmap.json steps each have a unique id');
 } catch (e) { report(false, 'data file shape', String(e)); }
+
+// Making Things Real: the list the button at the top right and real.html both read. A
+// suggestion's id is what a link to it carries, so each must be unique and fit in an
+// address; its folder is a folder in Our Library, so it must be a name folderName() in
+// hub.js and logic.js would leave alone.
+try {
+  var real = JSON.parse(readFile('real.json'));
+  var rp = [], seen = {};
+  var idOk = /^[a-z0-9][a-z0-9-]{0,39}$/, folderOk = /^[\p{L}\p{N}\-_,'’&()+!](?:[\p{L}\p{N} \-_.,'’&()+!]{0,58}[\p{L}\p{N}\-_,'’&()+!])?$/u;
+  if (!Array.isArray(real.items)) rp.push('"items" must be a list');
+  (real.items || []).forEach(function (it, i) {
+    if (!it || !idOk.test(it.id || '')) rp.push('item ' + i + ' needs an "id" of small letters, numbers and dashes');
+    else if (seen[it.id]) rp.push('the id "' + it.id + '" is used twice'); else seen[it.id] = 1;
+    if (!it || !it.name || typeof it.name !== 'string') rp.push('item ' + i + ' has no "name"');
+    if (it && it.suggestions !== undefined && !Array.isArray(it.suggestions)) rp.push('item ' + i + ': "suggestions" must be a list');
+    ((it && Array.isArray(it.suggestions)) ? it.suggestions : []).forEach(function (s, j) {
+      var at = 'item ' + i + ' suggestion ' + j;
+      if (!s || !idOk.test(s.id || '')) rp.push(at + ' needs an "id" of small letters, numbers and dashes');
+      else if (seen[s.id]) rp.push('the id "' + s.id + '" is used twice'); else seen[s.id] = 1;
+      if (!s || !s.by || typeof s.by !== 'string') rp.push(at + ' has no "by": the first name of the founder whose suggestion it is');
+      if (!s || typeof s.folder !== 'string' || !folderOk.test(s.folder) || /  /.test(s.folder)) rp.push(at + ' needs a "folder": the name of its folder in Our Library, exactly as it is there');
+    });
+  });
+  report(rp.length === 0, 'real.json has the shape Making Things Real expects', rp.join('; '));
+} catch (e) { report(false, 'real.json shape', String(e)); }
 
 print('\n' + (bad ? 'FAILED: ' + bad + ' of ' + checked + ' checks failed' : 'ALL ' + checked + ' CHECKS PASSED'));

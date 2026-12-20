@@ -6,7 +6,11 @@
  *   2. "What's new"        a button in the bottom corner of every page. It opens the list
  *                          of what has been added to the hub, read from whatsnew.json, and
  *                          shows a count when there is something this device has not seen.
- *   3. window.BeamLibrary  the one way a page adds a file to Our Library or links to one.
+ *   3. "Making Things Real" a button at the top right of every page. It opens the list of
+ *                          what the three of us still have to define, read from real.json,
+ *                          each with the suggestions made for it. window.BeamReal is how
+ *                          real.html reads the same list.
+ *   4. window.BeamLibrary  the one way a page adds a file to Our Library or links to one.
  *                          Our Library uses it for its own uploads, and the Message Board
  *                          for a document posted in a thread.
  *
@@ -93,7 +97,25 @@
     + '.wn-d{font-size:13.5px;line-height:1.55;color:var(--muted,#55585D);margin-top:5px;}'
     + '.wn-by{font-size:11px;letter-spacing:.04em;color:var(--faint,#6E7175);margin-top:6px;}'
     + '.wn-more{font:inherit;font-size:11px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--accent,#6B1F2A);background:none;border:0;padding:12px 0 8px;cursor:pointer;}'
-    + '.wn-empty{color:var(--faint,#6E7175);font-size:13px;padding:16px 0;}';
+    + '.wn-empty{color:var(--faint,#6E7175);font-size:13px;padding:16px 0;}'
+    // Making Things Real: a button at the top right of the bar, on the line the name is on
+    // (the nav is as wide as the column, so it always sits on the line below). Its panel
+    // hangs under the button.
+    + '.mr-wrap{position:relative;margin-left:auto;}'
+    + '.mr-btn{font-family:var(--font,sans-serif);font-size:12.5px;font-weight:500;line-height:1;white-space:nowrap;color:var(--ink,#17191C);background:var(--surface,#fff);border:1px solid var(--line,#E4DFD4);border-radius:4px;padding:8px 11px;cursor:pointer;}'
+    + '.mr-btn:hover,.mr-btn[aria-expanded="true"]{border-color:var(--ink,#17191C);}'
+    + '.mr-btn:focus-visible,.mr-go:focus-visible,.mr-all:focus-visible{outline:2px solid var(--accent,#6B1F2A);outline-offset:2px;}'
+    + '.mr-panel[hidden]{display:none;}'
+    + '.mr-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:40;width:min(340px,calc(100vw - 32px));max-height:min(70vh,calc(100vh - 120px));display:flex;flex-direction:column;font-family:var(--font,sans-serif);font-size:14px;line-height:1.5;color:var(--ink,#17191C);background:var(--surface,#fff);border:1px solid var(--line,#E4DFD4);border-radius:8px;box-shadow:0 12px 40px rgba(23,25,28,.22);}'
+    + '.mr-list{overflow-y:auto;overscroll-behavior:contain;padding:2px 18px 6px;}'
+    + '.mr-item{padding:14px 0;border-bottom:1px solid var(--hair,#ECE8DF);}'
+    + '.mr-n{font-size:15px;font-weight:500;}'
+    + '.mr-s{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px;}'
+    + '.mr-go{display:inline-block;font-size:13px;font-weight:500;line-height:1;color:#fff;background:var(--ink,#17191C);border-radius:4px;padding:9px 12px;text-decoration:none;}'
+    + '.mr-go:hover{background:#000;}'
+    + '.mr-none{font-size:13px;color:var(--faint,#6E7175);margin-top:6px;}'
+    + '.mr-all{display:inline-block;font-size:13px;color:var(--accent,#6B1F2A);text-decoration:none;padding:12px 0 10px;}'
+    + '.mr-all:hover{text-decoration:underline;text-underline-offset:2px;}';
 
   // ------------------------------------------------------------ Suggest a change
   function suggestBox() {
@@ -252,6 +274,81 @@
       .catch(function () { failed = true; if (!panel.hidden) draw(); });
   }
 
+  // ------------------------------------------------------------ Making Things Real
+  // The list of what the three of us still have to define, kept in real.json:
+  //   { items: [{ id, name, suggestions: [{ id, by, folder }] }] }
+  // A suggestion is a folder of pictures in Our Library, and real.html#<suggestion id> walks
+  // through them one at a time. The pictures are in the Library and not in this repo because
+  // the repo is public and what they say (who owns what, who is paid what) is not.
+  // window.BeamReal is how real.html reads the same list, so the button and the page can
+  // never name or link a suggestion differently.
+  var realList = null;
+  window.BeamReal = {
+    // Resolves with the items, each { id, name, suggestions: [{ id, by, folder }] }.
+    load: function () {
+      if (!realList) {
+        realList = fetch('real.json', { cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(function (j) {
+            return ((j && Array.isArray(j.items)) ? j.items : [])
+              .filter(function (it) { return it && it.id && it.name; })
+              .map(function (it) {
+                return { id: String(it.id), name: String(it.name), suggestions: (Array.isArray(it.suggestions) ? it.suggestions : [])
+                  .filter(function (s) { return s && s.id && s.by && s.folder; })
+                  .map(function (s) { return { id: String(s.id), by: String(s.by), folder: String(s.folder) }; }) };
+              });
+          });
+        realList.catch(function () { realList = null; });      // a failed read is tried again next time
+      }
+      return realList;
+    },
+    // What a suggestion's button reads, and where it goes.
+    label: function (s) { return s.by + '’s suggestion'; },
+    href: function (s) { return 'real.html#' + encodeURIComponent(s.id); },
+    // One item as the list shows it, in the panel and on real.html.
+    itemHtml: function (it) {
+      var R = window.BeamReal;
+      return '<div class="mr-item"><div class="mr-n">' + esc(it.name) + '</div>'
+        + (it.suggestions.length
+          ? '<div class="mr-s">' + it.suggestions.map(function (s) { return '<a class="mr-go" href="' + esc(R.href(s)) + '">' + esc(R.label(s)) + '</a>'; }).join('') + '</div>'
+          : '<div class="mr-none">No suggestion yet.</div>')
+        + '</div>';
+    }
+  };
+  function makingReal() {
+    var nav = document.querySelector('.bar .nav');
+    if (!nav || document.getElementById('mr-btn')) return;
+    var wrap = document.createElement('span');
+    wrap.className = 'mr-wrap';
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'mr-btn'; btn.id = 'mr-btn'; btn.textContent = 'Making Things Real';
+    btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'mr-panel');
+    var panel = document.createElement('div');
+    panel.className = 'mr-panel'; panel.id = 'mr-panel'; panel.hidden = true;
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Making Things Real: what we still have to define');
+    panel.innerHTML = '<div class="wn-top"><p class="wn-ttl">Making Things Real</p><button type="button" class="wn-x" id="mr-x" aria-label="Close">&times;</button></div>'
+      + '<div class="mr-list" id="mr-list"><div class="wn-empty">Loading&hellip;</div></div>';
+    wrap.appendChild(btn);
+    wrap.appendChild(panel);
+    nav.parentNode.insertBefore(wrap, nav);                    // after the name, before the nav
+    var listEl = panel.querySelector('#mr-list');
+    function draw() {
+      window.BeamReal.load().then(function (items) {
+        listEl.innerHTML = (items.length ? items.map(window.BeamReal.itemHtml).join('') : '<div class="wn-empty">Nothing on the list yet.</div>')
+          + '<a class="mr-all" href="real.html">Open the whole list</a>';
+      }).catch(function () { listEl.innerHTML = '<div class="wn-empty">Could not load the list just now. Reload the page to try again.</div>'; });
+    }
+    function open() { panel.hidden = false; btn.setAttribute('aria-expanded', 'true'); draw(); }
+    function close() { if (panel.hidden) return; panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    btn.addEventListener('click', function () { if (panel.hidden) open(); else close(); });
+    panel.querySelector('#mr-x').addEventListener('click', function () { close(); btn.focus(); });
+    // A link in the panel leads to real.html; when that is the page already open, only its
+    // address changes, so the panel has to close itself.
+    listEl.addEventListener('click', function (e) { if (e.target && e.target.closest && e.target.closest('a')) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { close(); btn.focus(); } });
+    document.addEventListener('click', function (e) { if (!panel.hidden && !panel.contains(e.target) && !btn.contains(e.target)) close(); });
+  }
+
   // ------------------------------------------------------------ Our Library, from any page
   // The Library's files are private: they are added and downloaded through /api/blob-*,
   // which ask for the hub password. LIB_PW is that password, the same convenience lock
@@ -292,6 +389,10 @@
     page: function (path) { return 'documents.html#f=' + encodeURIComponent(path); },
     // The address that opens a file in Our Library's viewer (likewise).
     view: function (path) { return 'documents.html#view=' + encodeURIComponent(path); },
+    // The address a page gives an <img> to draw a picture that is in the Library. It answers
+    // with a redirect to a signed address in the store, as View in Our Library uses
+    // (api/blob-view.js). Only on a device where unlocked() is true.
+    show: function (path) { return '/api/blob-view?pw=' + encodeURIComponent(LIB_PW) + '&path=' + encodeURIComponent(path); },
     // The address of a folder in Our Library (likewise): the page opens that folder.
     folderPage: function (name) { return 'documents.html#folder=' + encodeURIComponent(name); },
     // What is in Our Library right now, newest first: [{ path, name, size, at, folder }]
@@ -337,6 +438,7 @@
     document.head.appendChild(s);
     suggestBox();
     whatsNew();
+    makingReal();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

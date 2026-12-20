@@ -3,9 +3,10 @@
 One line per note: file | what is in it | open it when. Paths start at the top folder of the repo.
 
 - notes/suggestion-loop.md | the suggestions queue, `whatsnew.json` entries, `resolves`, `declined`, `moved` | before any change to the hub, and whenever a suggestion is built, passed on or moved
-- notes/pages.md | the seven pages, the nav, the brand: the logo, the three colours, the two typefaces | adding or restyling a page, or changing the nav
+- notes/pages.md | the pages, the nav, the brand: the logo, the three colours, the two typefaces | adding or restyling a page, or changing the nav
 - notes/writing.md | Nate's writing standard, and the wording that is the founders' to decide | writing anything a founder will read: page copy, `whatsnew.json`, an email
-- notes/shared-files.md | `hub.js` (Suggest a change, What's new, `BeamLibrary`), `whatsnew.json`, `roadmap.json` | touching one of those three files, or adding something every page needs
+- notes/shared-files.md | `hub.js` (Suggest a change, What's new, Making Things Real, `BeamLibrary`), `whatsnew.json`, `real.json`, `roadmap.json` | touching one of those four files, or adding something every page needs
+- notes/making-things-real.md | the Making Things Real list, `real.json`, `real.html`, why a suggestion's pictures are in Our Library | adding something to define or a founder's suggestion, or changing how one is walked through
 - notes/backend.md | every endpoint in `api/` and what it takes, the `_lib` files, the one-small-action rule | adding or changing an endpoint, or finding where a rule lives
 - notes/store.md | the store's keys and their shapes, `kvUpdate`, the 200 KB limit, `localStorage`, the other repo | reading or writing saved data
 - notes/email.md | who is emailed what and when, the daily email, no password at Vercel, how news is tracked | changing who gets an email, or when
