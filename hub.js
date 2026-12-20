@@ -3,9 +3,9 @@
  *   1. "Suggest a change"  the dark strip at the foot of every page, closed until its
  *                          button is clicked. Sends to /api/feedback, which adds it to
  *                          the queue shown on Our RoadMap.
- *   2. "What's new"        reads whatsnew.json. On the Guide it fills the What's new list;
- *                          on every other page it puts a dot next to Guide in the menu
- *                          when there is something this device has not seen yet.
+ *   2. "What's new"        a button in the bottom corner of every page. It opens the list
+ *                          of what has been added to the hub, read from whatsnew.json, and
+ *                          shows a count when there is something this device has not seen.
  *   3. window.BeamLibrary  the one way a page adds a file to Our Library or links to one.
  *                          Our Library uses it for its own uploads, and the Message Board
  *                          for a document posted in a thread.
@@ -70,7 +70,30 @@
     + '.fbk-count.near{color:#FF9C8F;}'
     + '.fbk-stat{font-size:12.5px;line-height:1.5;color:#6FE0C2;margin:10px 0 0;min-height:18px;}'
     + '.fbk-stat.err{color:#FF9C8F;}'
-    + '.nav a .hub-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-left:6px;vertical-align:middle;background:var(--accent,#6B1F2A);}';
+    // What's new: a button fixed in the bottom corner, and the panel it opens above itself.
+    // The strip's own foot is deepened (the first rule) so that at the end of a page the
+    // button never sits on top of the Suggest a change button.
+    + '.fbk{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));}'
+    + '.wn-btn{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:30;display:inline-flex;align-items:center;gap:8px;font-family:var(--font,sans-serif);font-size:13px;font-weight:500;line-height:1;color:var(--ink,#17191C);background:var(--surface,#fff);border:1px solid var(--line,#E4DFD4);border-radius:6px;padding:11px 14px;cursor:pointer;box-shadow:0 2px 10px rgba(23,25,28,.14);}'
+    + '.wn-btn:hover{border-color:var(--ink,#17191C);}'
+    + '.wn-btn:focus-visible,.wn-x:focus-visible,.wn-more:focus-visible{outline:2px solid var(--accent,#6B1F2A);outline-offset:2px;}'
+    + '.wn-n{font-size:11px;font-weight:600;color:#fff;background:var(--accent,#6B1F2A);border-radius:999px;padding:3px 7px;}'
+    + '.wn-n[hidden],.wn-panel[hidden]{display:none;}'
+    + '.wn-panel{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:30;width:min(420px,calc(100vw - 32px));max-height:min(70vh,calc(100vh - 96px));display:flex;flex-direction:column;font-family:var(--font,sans-serif);color:var(--ink,#17191C);background:var(--surface,#fff);border:1px solid var(--line,#E4DFD4);border-radius:8px;box-shadow:0 12px 40px rgba(23,25,28,.22);}'
+    + '.wn-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px 12px;border-bottom:1px solid var(--hair,#ECE8DF);}'
+    + '.wn-ttl{font-family:var(--serif,Georgia,serif);font-size:21px;font-weight:500;line-height:1.1;margin:0;}'
+    + '.wn-x{font:inherit;font-size:20px;line-height:1;color:var(--muted,#55585D);background:none;border:0;padding:2px 6px;cursor:pointer;}'
+    + '.wn-list{overflow-y:auto;overscroll-behavior:contain;padding:2px 18px 8px;}'
+    + '.wn-item{padding:14px 0;border-bottom:1px solid var(--hair,#ECE8DF);}'
+    + '.wn-item:last-child{border-bottom:0;}'
+    + '.wn-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;}'
+    + '.wn-t{font-size:15px;font-weight:500;}'
+    + '.wn-dot{font-size:9px;color:var(--accent,#6B1F2A);vertical-align:middle;}'
+    + '.wn-when{font-size:11px;color:var(--faint,#6E7175);letter-spacing:.04em;margin-left:auto;white-space:nowrap;}'
+    + '.wn-d{font-size:13.5px;line-height:1.55;color:var(--muted,#55585D);margin-top:5px;}'
+    + '.wn-by{font-size:11px;letter-spacing:.04em;color:var(--faint,#6E7175);margin-top:6px;}'
+    + '.wn-more{font:inherit;font-size:11px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--accent,#6B1F2A);background:none;border:0;padding:12px 0 8px;cursor:pointer;}'
+    + '.wn-empty{color:var(--faint,#6E7175);font-size:13px;padding:16px 0;}';
 
   // ------------------------------------------------------------ Suggest a change
   function suggestBox() {
@@ -148,53 +171,85 @@
   }
 
   // ------------------------------------------------------------ What's new
+  // A button in the bottom corner of every page. Clicking it opens the list above it; Esc,
+  // the cross, the button again or a click anywhere else closes it. The number on the
+  // button is how many entries are newer than the last time this device opened the list,
+  // and opening the list is what counts as having seen them. "#whatsnew" on any page's
+  // address opens the list, so an email or a post can point straight at it.
+  // Who an entry is down to: the founder who asked (suggestedBy) and the founder whose Claude
+  // made the change (builtBy). creditLine() in api/_lib/logic.js says the same in the emails.
+  function credit(asked, built) {
+    asked = String(asked || '').trim(); built = String(built || '').trim();
+    if (built && asked && built !== asked) return 'Suggested by ' + asked + ', changed by ' + built;
+    if (built) return 'Changed by ' + built;
+    return asked ? 'Suggested by ' + asked : '';
+  }
   function whatsNew() {
-    var listEl = document.getElementById('wn-list');     // only the Guide has this
-    var badge = document.getElementById('wn-badge');
-    var guideLink = document.querySelector('.nav a[href="guide.html"]');
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'wn-btn'; btn.id = 'wn-btn';
+    btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'wn-panel');
+    btn.innerHTML = 'What’s new<span class="wn-n" id="wn-n" hidden></span>';
+    var panel = document.createElement('div');
+    panel.className = 'wn-panel'; panel.id = 'wn-panel'; panel.hidden = true;
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'What’s new in the hub');
+    panel.innerHTML = '<div class="wn-top"><p class="wn-ttl">What’s new</p><button type="button" class="wn-x" id="wn-x" aria-label="Close">&times;</button></div>'
+      + '<div class="wn-list" id="wn-list"><div class="wn-empty">Loading&hellip;</div></div>';
+    document.body.appendChild(panel);
+    document.body.appendChild(btn);
+    var listEl = panel.querySelector('#wn-list');
+    var nEl = btn.querySelector('#wn-n');
+    var entries = null, failed = false, baseline = 0;
+
+    function item(e) {
+      var isNew = e.t > baseline;
+      return '<div class="wn-item"><div class="wn-h"><span class="wn-t">' + (isNew ? '<span class="wn-dot" title="New since you last looked">●</span> ' : '') + esc(e.title) + '</span>'
+        + '<span class="wn-when">' + esc(day(e.t)) + '</span></div>'
+        + (e.what ? '<div class="wn-d">' + esc(e.what) + '</div>' : '')
+        + (e.by ? '<div class="wn-by">' + esc(e.by) + '</div>' : '')
+        + '</div>';
+    }
+    function draw() {
+      if (failed) { listEl.innerHTML = '<div class="wn-empty">Could not load the updates just now. Reload the page to try again.</div>'; return; }
+      if (!entries) return;                                  // still loading: it is drawn when the list arrives
+      if (!entries.length) { listEl.innerHTML = '<div class="wn-empty">Nothing yet. When something is added to the hub, it shows up here with what it does.</div>'; return; }
+      var html = entries.slice(0, SHOWN).map(item).join('');
+      var rest = entries.slice(SHOWN);
+      if (rest.length) {
+        html += '<div id="wn-rest" hidden>' + rest.map(item).join('') + '</div>'
+          + '<button class="wn-more" id="wn-more" type="button">Show ' + rest.length + ' earlier</button>';
+      }
+      listEl.innerHTML = html;
+      var more = listEl.querySelector('#wn-more');
+      if (more) more.addEventListener('click', function (ev) { ev.stopPropagation(); listEl.querySelector('#wn-rest').hidden = false; more.remove(); });
+      // This device has now seen everything up to the newest. The dots stay for this look;
+      // the number on the button goes.
+      set(SEEN_KEY, String(entries[0].t));
+      baseline = entries[0].t;
+      nEl.hidden = true; btn.removeAttribute('title');
+    }
+    function open() { panel.hidden = false; btn.setAttribute('aria-expanded', 'true'); draw(); }
+    function close() { if (panel.hidden) return; panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    btn.addEventListener('click', function () { if (panel.hidden) open(); else close(); });
+    panel.querySelector('#wn-x').addEventListener('click', function () { close(); btn.focus(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { close(); btn.focus(); } });
+    document.addEventListener('click', function (e) { if (!panel.hidden && !panel.contains(e.target) && !btn.contains(e.target)) close(); });
+    function hashed() { if (location.hash === '#whatsnew') open(); }
+    window.addEventListener('hashchange', hashed);
 
     fetch('whatsnew.json', { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (j) {
-        var entries = ((j && Array.isArray(j.entries)) ? j.entries : [])
+        entries = ((j && Array.isArray(j.entries)) ? j.entries : [])
           .filter(function (e) { return e && e.title && ms(e.at) > 0; })
-          .map(function (e) { return { t: ms(e.at), title: e.title, what: e.what || '', by: e.suggestedBy || '' }; })
+          .map(function (e) { return { t: ms(e.at), title: e.title, what: e.what || '', by: credit(e.suggestedBy, e.builtBy) }; })
           .sort(function (a, b) { return b.t - a.t; });
-        var baseline = Number(get(SEEN_KEY)) || (Date.now() - FRESH_MS);
+        baseline = Number(get(SEEN_KEY)) || (Date.now() - FRESH_MS);
         var fresh = entries.filter(function (e) { return e.t > baseline; }).length;
-
-        if (!listEl) {
-          if (fresh && guideLink && !guideLink.querySelector('.hub-dot')) {
-            var dot = document.createElement('span');
-            dot.className = 'hub-dot';
-            guideLink.appendChild(dot);
-            guideLink.title = fresh === 1 ? '1 new thing in the hub' : fresh + ' new things in the hub';
-          }
-          return;
-        }
-
-        if (!entries.length) { listEl.innerHTML = '<div class="wn-empty">Nothing yet. When something is added to the hub, it shows up here with what it does.</div>'; return; }
-        function item(e) {
-          var isNew = e.t > baseline;
-          return '<div class="wn-item"><div class="wn-h"><span class="wn-t">' + (isNew ? '<span class="wn-dot" title="New since you were last here">●</span> ' : '') + esc(e.title) + '</span>'
-            + '<span class="wn-when">' + esc(day(e.t)) + '</span></div>'
-            + (e.what ? '<div class="wn-d">' + esc(e.what) + '</div>' : '')
-            + (e.by ? '<div class="wn-by">Suggested by ' + esc(e.by) + '</div>' : '')
-            + '</div>';
-        }
-        var html = entries.slice(0, SHOWN).map(item).join('');
-        var rest = entries.slice(SHOWN);
-        if (rest.length) {
-          html += '<div id="wn-rest" hidden>' + rest.map(item).join('') + '</div>'
-            + '<button class="wn-more" id="wn-more" type="button">Show ' + rest.length + ' earlier</button>';
-        }
-        listEl.innerHTML = html;
-        var more = document.getElementById('wn-more');
-        if (more) more.addEventListener('click', function () { document.getElementById('wn-rest').hidden = false; more.remove(); });
-        if (badge) { badge.hidden = !fresh; badge.textContent = fresh ? fresh + ' new' : ''; }
-        set(SEEN_KEY, String(entries[0].t));      // this device has now seen everything up to the newest
+        if (fresh) { nEl.textContent = String(fresh); nEl.hidden = false; btn.title = fresh === 1 ? '1 new thing in the hub' : fresh + ' new things in the hub'; }
+        if (!panel.hidden) draw();
+        hashed();
       })
-      .catch(function () { if (listEl) listEl.innerHTML = '<div class="wn-empty">Could not load the updates just now. Reload the page to try again.</div>'; });
+      .catch(function () { failed = true; if (!panel.hidden) draw(); });
   }
 
   // ------------------------------------------------------------ Our Library, from any page

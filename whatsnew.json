@@ -1,21 +1,22 @@
 {
   "entries": [
-    {"id": "vision-ai-tagline", "at": "2026-12-20T00:46:00Z", "title": "A second line under the name on Our Vision", "what": "Our Vision now has a second line under the name, in italic: AI is a wild place, Beam can help you tame it.", "suggestedBy": "Nate"},
-    {"id": "brand-2026", "at": "2026-12-20T00:39:00Z", "title": "A new look for Beam", "what": "The hub has a new look on every page and in the emails. The name is now a serif word under a short oxblood bar. Pages are a warm off-white with near-black text, and oxblood marks links and the page you are on. Headings are in a serif and the rest in a plain typeface that is easier to read. The dark bar and the neon colours are gone. Everything works as it did.", "suggestedBy": "Mike"},
-    {"id": "library-pictures", "at": "2026-12-20T00:07:00Z", "title": "Folders and files look different in Our Library", "what": "A folder now has a folder picture and a tinted background, and the picture opens when the folder does. A file has a sheet of paper beside it with its kind on it, such as PDF or PNG.", "suggestedBy": "Mike"},
+    {"id": "vision-ai-tagline", "at": "2026-12-20T01:06:00Z", "title": "A second line under the name on Our Vision", "what": "Our Vision now has a second line under the name, in italic: AI is a wild place, Beam can help you tame it.", "suggestedBy": "Nate", "builtBy": "Nate"},
+    {"id": "whatsnew-corner", "at": "2026-12-20T01:02:00Z", "title": "What's new has its own button", "what": "What's new has moved off the Guide. It is now a button in the bottom corner of every page: click it to read what has changed in the hub. Each entry now names who changed it, and a number on the button says how many are new since you last looked.", "suggestedBy": "Mike", "builtBy": "Mike"},
+    {"id": "brand-2026", "at": "2026-12-20T00:39:00Z", "title": "A new look for Beam", "what": "The hub has a new look on every page and in the emails. The name is now a serif word under a short oxblood bar. Pages are a warm off-white with near-black text, and oxblood marks links and the page you are on. Headings are in a serif and the rest in a plain typeface that is easier to read. The dark bar and the neon colours are gone. Everything works as it did.", "suggestedBy": "Mike", "builtBy": "Mike"},
+    {"id": "library-pictures", "at": "2026-12-20T00:07:00Z", "title": "Folders and files look different in Our Library", "what": "A folder now has a folder picture and a tinted background, and the picture opens when the folder does. A file has a sheet of paper beside it with its kind on it, such as PDF or PNG.", "suggestedBy": "Mike", "builtBy": "Mike"},
     {
       "id": "hub-map",
       "at": "2026-12-19T20:17:00Z",
       "title": "How the hub works, in one picture",
       "what": "The Guide opens with a picture of the whole hub: how we use it, how it gets changed, what GitHub, Vercel, Railway, Claude and Gmail each do, and how a tool for clients is kept apart from it. The yellow row at the top lists the six things Nate and Pat each do once to build changes with Claude. Click the picture to open it full size.",
-      "suggestedBy": "Mike"
+      "suggestedBy": "Mike", "builtBy": "Mike"
     },
     {
       "id": "board-link-library",
       "at": "2026-12-07T17:28:00Z",
       "title": "Link a folder or a past document in a post",
       "what": "The Message Board has Link from the Library beside Add a document. It lists what is already in Our Library. Choose a folder, or any file, and it goes on your post as a link. Clicking a linked folder opens that folder in Our Library. Nothing is copied, so the post shows whatever is in the folder that day. The emails about the post name the folder.",
-      "suggestedBy": "Nate",
+      "suggestedBy": "Nate", "builtBy": "Mike",
       "resolves": ["fmxdiinv3i3e0us"]
     },
     {
@@ -23,7 +24,7 @@
       "at": "2026-12-07T01:05:00Z",
       "title": "Folders in Our Library",
       "what": "Our Library takes a whole folder. Drag one onto the box, or click Add a folder, and every file in it goes in under the folder's name. Folders sit at the top of the list: click one to open it. Drop the same folder again and only the files that are new are added. A folder goes when its last file is removed. The email about new files names the folder.",
-      "suggestedBy": "Mike",
+      "suggestedBy": "Mike", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -31,7 +32,7 @@
       "at": "2026-12-07T00:03:00Z",
       "title": "Add a meeting from its transcript file",
       "what": "Meeting Minutes has Add a file. Choose the transcript as a Word or text file and Claude files the meeting from it. The file stays with the meeting: it shows under it as Document and opens in Our Library. Minutes now leave out the name of any person or business we are only thinking of approaching, because that page opens for anyone with the link. Those names stay in the transcript, behind the Library password.",
-      "suggestedBy": "Mike",
+      "suggestedBy": "Mike", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -39,7 +40,7 @@
       "at": "2026-12-06T06:40:00Z",
       "title": "See a file without downloading it",
       "what": "Our Library has View next to each file. Click it, or the file's name, and the file opens on the page: PDFs, pictures, videos, recordings, Word documents and text files. Close, or your browser's Back button, takes you back to the list. PowerPoint and Excel files cannot be shown and still download. On a phone a PDF opens in its own tab.",
-      "suggestedBy": "Pat",
+      "suggestedBy": "Pat", "builtBy": "Mike",
       "resolves": ["fmxb90udj4ta4fo"]
     },
     {
@@ -47,7 +48,7 @@
       "at": "2026-12-05T20:12:00Z",
       "title": "Suggest a change looks like its own thing",
       "what": "Suggest a change is now a dark strip at the bottom of every page, and it stays closed until you click it. It used to look like the box for posting on the Message Board, and messages meant for each other were ending up in it. It is only for asking Mike to change the hub. The two messages that had ended up in it are now on the Message Board.",
-      "suggestedBy": "Mike",
+      "suggestedBy": "Mike", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -55,7 +56,7 @@
       "at": "2026-12-05T18:33:00Z",
       "title": "Comment on a file, and post a document in a thread",
       "what": "Every file in Our Library now has a Comment link under it. It opens that file’s own thread on the Message Board, where the three of us can talk about it. In any thread, Add a document puts a file on your post and into the Library, so a new version can go in as a reply. A web address in a post is now a link you can click. Emails about a post say which file it is about and name the documents that came with it.",
-      "suggestedBy": "Mike",
+      "suggestedBy": "Mike", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -63,7 +64,7 @@
       "at": "2026-12-02T03:51:00Z",
       "title": "Plainer wording on every page",
       "what": "Nate reviewed the hub against the writing standard he drafted, and his wording changes are in: plainer words, and each point made once. Our Vision now opens with “We help good businesses through their next big change.” On Meeting Minutes the button is now “Add to the timeline”. The bios, the Scotty section and what Our Vision covers are unchanged; those are for the three of us to decide.",
-      "suggestedBy": "Nate",
+      "suggestedBy": "Nate", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -71,7 +72,7 @@
       "at": "2026-12-02T03:38:00Z",
       "title": "The Message Board reads like a forum",
       "what": "Each topic now gets a short title, written by AI from the post that started it, and the board is a list of those titles. Click one to open that conversation on its own page, read it top to bottom, and reply under it. Emails about a post say which topic it is in.",
-      "suggestedBy": "Mike",
+      "suggestedBy": "Mike", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -79,7 +80,7 @@
       "at": "2026-12-02T03:05:00Z",
       "title": "Topics and replies on the Message Board",
       "what": "Every post on the board now opens a topic. Open one to read the replies and add yours, so one conversation does not bury the others. Emails about a post link straight to its topic, so replying is one click.",
-      "suggestedBy": "Nate",
+      "suggestedBy": "Nate", "builtBy": "Mike",
       "resolves": [
         "fmx4xohp7u78vet"
       ]
@@ -89,7 +90,7 @@
       "at": "2026-12-02T03:04:00Z",
       "title": "Tag one of us",
       "what": "Tag Nate, Pat or Mike on a post, or write @Nate in it, and that person gets an email about it, usually within the hour.",
-      "suggestedBy": "Nate",
+      "suggestedBy": "Nate", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -97,7 +98,7 @@
       "at": "2026-12-02T03:03:00Z",
       "title": "Email all three of us",
       "what": "Tick “Email all three of us” on a post when something is urgent or you want everyone’s input. It goes to the other two inboxes, usually within the hour, without waiting for the daily email.",
-      "suggestedBy": "Nate",
+      "suggestedBy": "Nate", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -105,7 +106,7 @@
       "at": "2026-12-02T02:41:00Z",
       "title": "A daily email when something changed",
       "what": "On any day when something changes in the hub, a short email goes to all three of us that evening: what was posted, files added, meetings logged, roadmap changes and suggestions sent. A day when nothing changed gets no email, and Sunday is covered by the weekly summary.",
-      "suggestedBy": "Nate",
+      "suggestedBy": "Nate", "builtBy": "Mike",
       "resolves": [
         "fmx4xqfk3w8qdqu"
       ]
@@ -115,7 +116,7 @@
       "at": "2026-12-02T02:40:00Z",
       "title": "The Message Board has its own tab",
       "what": "The board has moved off Our RoadMap to its own page in the menu, so there is one clear place for the three of us to talk. Everything already posted is still there.",
-      "suggestedBy": "Nate",
+      "suggestedBy": "Nate", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -123,7 +124,7 @@
       "at": "2026-11-26T18:38:00Z",
       "title": "A weekly email, from Sunday evening",
       "what": "Each week a short summary lands in all three of our inboxes: where the roadmap stands, the meetings logged with their decisions and action items, files added, what was posted on the board, and what is new in the hub.",
-      "suggestedBy": "Mike",
+      "suggestedBy": "Mike", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -131,7 +132,7 @@
       "at": "2026-11-26T18:37:00Z",
       "title": "Mike hears about it right away",
       "what": "When one of us sends a suggestion, uploads a file, logs a meeting, posts on the board or changes a roadmap status, Mike gets an email about it, usually within the hour. Changes can happen during the week instead of waiting for the next meeting.",
-      "suggestedBy": "Mike",
+      "suggestedBy": "Mike", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -139,7 +140,7 @@
       "at": "2026-11-26T16:40:00Z",
       "title": "Safe to use at the same time",
       "what": "If two of us post on the board, change a roadmap status, or log or remove a meeting at the same moment, everything now saves. Before, whoever saved second could quietly wipe out what the other had just added.",
-      "suggestedBy": "",
+      "suggestedBy": "", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -147,7 +148,7 @@
       "at": "2026-11-26T15:31:00Z",
       "title": "What's new",
       "what": "This list. Whenever something is added to the hub it shows up here with what it does, and a dot appears next to Guide in the menu until you have seen it.",
-      "suggestedBy": "Nate",
+      "suggestedBy": "Nate", "builtBy": "Mike",
       "resolves": []
     },
     {
@@ -155,7 +156,7 @@
       "at": "2026-11-26T15:30:00Z",
       "title": "Suggest a change, from any page",
       "what": "There is a box at the bottom of every page. Write what you want changed or added and send it. It lands in the queue on Our RoadMap, where all three of us can see it. Mike builds it, and it clears itself from the queue once it is done or we decide to pass.",
-      "suggestedBy": "Nate",
+      "suggestedBy": "Nate", "builtBy": "Mike",
       "resolves": []
     }
   ],
