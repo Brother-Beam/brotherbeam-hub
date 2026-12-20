@@ -44,6 +44,10 @@ group('Suggestions: validating what the box sends');
   const ids = {}; let clash = 0;
   for (let i = 0; i < 2000; i++) { const id = L.newId(NOW); if (ids[id]) clash++; ids[id] = 1; }
   ok(clash === 0, '2,000 ids made in the same millisecond are all different', clash);
+  eq(L.creditLine({ suggestedBy: 'Nate', builtBy: 'Mike' }), 'Suggested by Nate, changed by Mike', 'a What\'s-new entry names who asked and who changed it');
+  eq(L.creditLine({ suggestedBy: 'Nate', builtBy: 'Nate' }), 'Changed by Nate', 'one name when the same founder asked and changed it');
+  eq(L.creditLine({ suggestedBy: 'Pat' }), 'Suggested by Pat', 'an entry with no builtBy still says who asked');
+  eq(L.creditLine({}), '', 'and an entry with neither says nothing');
 }
 
 group('Suggestions: adding to the queue');

@@ -100,6 +100,7 @@ export function entriesOf(changelog) {
       return {
         id: String(e.id || ''), at: e.at, t: ms(e.at), title: String(e.title), what: String(e.what || ''),
         suggestedBy: String(e.suggestedBy || ''),
+        builtBy: String(e.builtBy || ''),
         resolves: Array.isArray(e.resolves) ? e.resolves.map(String) : [],
       };
     })
@@ -107,6 +108,15 @@ export function entriesOf(changelog) {
 }
 
 // Which suggestions are finished, and how: { id: 'built' | 'declined' | 'moved' }.
+// Who a What's-new entry is down to: the founder who asked (suggestedBy) and the founder
+// whose Claude made the change (builtBy). credit() in hub.js says the same on the pages.
+export function creditLine(e) {
+  const asked = String((e && e.suggestedBy) || '').trim(), built = String((e && e.builtBy) || '').trim();
+  if (built && asked && built !== asked) return 'Suggested by ' + asked + ', changed by ' + built;
+  if (built) return 'Changed by ' + built;
+  return asked ? 'Suggested by ' + asked : '';
+}
+
 // Built = named in a What's-new entry's "resolves". Declined = listed under "declined".
 // Moved = listed under "moved": it was a message for the others, not a change to the hub,
 // and it has been posted on the Message Board for whoever sent it. It is kept apart from
@@ -1421,7 +1431,7 @@ export function compose(data, nowMs, opts) {
 
   if (s.features.length) {
     body += section('New in the hub', s.features.map(function (e) {
-      return block(title(e.title) + (e.what ? para(esc(e.what)) : '') + (e.suggestedBy ? para('Suggested by ' + esc(e.suggestedBy), C.faint) : ''));
+      return block(title(e.title) + (e.what ? para(esc(e.what)) : '') + (creditLine(e) ? para(esc(creditLine(e)), C.faint) : ''));
     }).join(''));
   }
 
@@ -1496,7 +1506,7 @@ export function compose(data, nowMs, opts) {
   }
   if (s.features.length) {
     T.push('', 'NEW IN THE HUB');
-    s.features.forEach(function (e) { T.push('- ' + e.title + (e.what ? ': ' + e.what : '') + (e.suggestedBy ? ' (suggested by ' + e.suggestedBy + ')' : '')); });
+    s.features.forEach(function (e) { T.push('- ' + e.title + (e.what ? ': ' + e.what : '') + (creditLine(e) ? ' (' + creditLine(e).charAt(0).toLowerCase() + creditLine(e).slice(1) + ')' : '')); });
   }
   if (sug.length || sent.length) {
     T.push('', 'SUGGESTIONS');

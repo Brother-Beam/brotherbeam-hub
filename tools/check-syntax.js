@@ -44,6 +44,7 @@ try {
   if (!Array.isArray(cl.declined)) problems.push('"declined" must be a list');
   (cl.entries || []).forEach(function (e, i) {
     if (!e.title) problems.push('entry ' + i + ' has no title');
+    if (!e.builtBy || typeof e.builtBy !== 'string') problems.push('entry ' + i + ' ("' + (e.title || '') + '") has no "builtBy": add the first name of the founder whose Claude made this change (Nate, Pat or Mike)');
     if (isNaN(Date.parse(e.at))) problems.push('entry ' + i + ' has no valid "at" date');
     if (Date.parse(e.at) > Date.now() + 3600000) problems.push('entry ' + i + ' is dated in the future, so the email would skip it');
     (e.resolves || []).forEach(function (id) { if (!idShape.test(id)) problems.push('entry ' + i + ' resolves "' + id + '", which is not a suggestion id'); });

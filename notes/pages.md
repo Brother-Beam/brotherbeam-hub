@@ -2,7 +2,7 @@
 
 Each page is one self-contained file: inline `<style>` with the brand tokens, the shared nav bar, then the content. The seven live pages, grouped as they appear in the nav:
 
-- `guide.html` — **Guide** (how to use the hub; **What's new** at the top) · `index.html` — **Our Vision** (the company)
+- `guide.html` — **Guide** (how to use the hub) · `index.html` — **Our Vision** (the company)
 - `progress.html` — **Our RoadMap** (roadmap steps from `roadmap.json` and the read-only **Suggestions for the hub** queue) · `board.html` — **Message Board** (a forum: a list of AI-titled topics, each opening as its own thread with replies, tags, documents, and "Email all three of us"; its own tab since 2026-12-01, when Nate asked for one clear place to talk; see `notes/board.md`) · `documents.html` — **Our Library** (private file store; takes a file or a whole folder; every file has **View**, which shows it on the page with nothing downloaded, and a **Comment** link to its own thread on the board; see `notes/board-files.md`, `notes/library-view.md` and `notes/library-folders.md`) · `meetings.html` — **Meeting Minutes** (files a meeting from pasted notes or from a transcript file, which stays with the meeting; see `notes/meeting-document.md`)
 - `build.html` — **How I built this** (plain-language explainer for the founders)
 
