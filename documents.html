@@ -48,6 +48,17 @@
       h1 { font-family:var(--serif); font-weight:500; font-size:clamp(32px,7vw,46px); line-height:1.12; letter-spacing:-.015em; margin:0; }
       .sub { color:var(--muted); font-size:14.5px; margin:12px 0 0; max-width:54ch; }
 
+      /* The Business: the one folder with a button of its own, above the box. */
+      .biz { margin-top:24px; display:flex; align-items:center; gap:12px 18px; flex-wrap:wrap; background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:8px; box-shadow:var(--shadow); padding:16px 18px; }
+      .biz-go { font:inherit; font-size:15px; font-weight:500; line-height:1; white-space:nowrap; color:#fff; background:var(--ink); border:0; border-radius:4px; padding:13px 20px; cursor:pointer; }
+      .biz-go:hover { background:#000; }
+      .biz-go:focus-visible, .biz .chip:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+      .biz-say { flex:1 1 220px; min-width:0; font-size:13.5px; line-height:1.5; color:var(--muted); }
+      .biz .chip { font:inherit; font-size:11px; font-weight:500; letter-spacing:.12em; text-transform:uppercase; white-space:nowrap; color:var(--accent); background:transparent; border:1px solid var(--line); border-radius:999px; padding:7px 15px; cursor:pointer; }
+      .biz .chip:hover { border-color:var(--accent); }
+      .biz-note { margin:8px 0 0; font-size:12.5px; color:var(--muted); }
+      .biz-note:empty { display:none; }
+
       .drop { margin-top:26px; border:1.5px dashed var(--line); border-radius:10px; background:var(--surface); padding:30px 24px; text-align:center; cursor:pointer; transition:border-color .2s ease, background .2s ease; }
       .drop.over { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 5%, var(--surface)); }
       .drop .big { font-size:16px; font-weight:500; }
@@ -178,6 +189,14 @@
       <h1>Our Library</h1>
       <p class="sub">Our shared files: decks, resumes, the business case, workshop notes, anything the three of us should have in one place. Drop a file to add it, or drop a folder to add everything in it under the folder&rsquo;s name. <b style="color:var(--ink);font-weight:500">View</b> shows a file here on the page, with nothing to download. <b style="color:var(--ink);font-weight:500">Comment</b> under a file opens its thread on the Message Board, where the three of us can talk about it. This page is private: only someone with the password can open or download what is here.</p>
 
+      <div class="biz" id="biz">
+        <button type="button" class="biz-go" id="biz-go">The Business</button>
+        <div class="biz-say">The papers that define the business, and what we have to get done to start it.</div>
+        <button type="button" class="chip" id="biz-add">Add to The Business</button>
+        <input type="file" id="biz-picker" style="display:none" multiple />
+      </div>
+      <p class="biz-note" id="biz-note" role="status" aria-live="polite"></p>
+
       <div class="drop" id="drop">
         <input type="file" id="picker" style="display:none" multiple />
         <input type="file" id="fpicker" style="display:none" webkitdirectory multiple />
@@ -277,6 +296,17 @@
         // "#folder=<a folder's name>" points at a folder the same way (a post on the board
         // that links a folder leads here): the folder is opened and brought into view.
         var spotted = '', spotMissed = false;
+        // Opens a folder in the list and brings it into view. False when no folder has that name.
+        function showFolder(name) {
+          var fold = null;
+          filesEl.querySelectorAll('.fold').forEach(function (d) { if (d.getAttribute('data-folder') === name) fold = d; });
+          if (!fold) return false;
+          fold.open = true; openFolders[name] = true;
+          fold.scrollIntoView({ block: 'start' });
+          fold.classList.add('flash');
+          setTimeout(function () { fold.classList.remove('flash'); }, 2600);
+          return true;
+        }
         // What was pointed at is not there: say so. The next thing that is found takes the words away again.
         function missed(text) { spotMissed = true; setStatus(text, true); }
         function found() { if (spotMissed) { spotMissed = false; setStatus(''); } }
@@ -284,15 +314,10 @@
           var h = location.hash || '';
           if (h.indexOf('#folder=') === 0 && h !== spotted) {
             spotted = h;
-            var name = '', fold = null;
+            var name = '';
             try { name = decodeURIComponent(h.slice(8)); } catch (e) {}
-            filesEl.querySelectorAll('.fold').forEach(function (d) { if (d.getAttribute('data-folder') === name) fold = d; });
-            if (!fold) { missed('That folder is no longer in Our Library.'); return; }
+            if (!showFolder(name)) { missed('That folder is no longer in Our Library.'); return; }
             found();
-            fold.open = true; openFolders[name] = true;
-            fold.scrollIntoView({ block: 'start' });
-            fold.classList.add('flash');
-            setTimeout(function () { fold.classList.remove('flash'); }, 2600);
             return;
           }
           if (h.indexOf('#f=') !== 0 || h === spotted) return;
@@ -545,6 +570,7 @@
         // added to most recently at the top, each closed until it is clicked. A folder is only
         // the files in it: removing its last file is what removes it.
         var openFolders = {};                 // the folders that are open, by name, kept while the list is drawn again
+        var BUSINESS = 'The Business';        // the folder the button at the top of the page opens (see "The Business" below)
         // The kind of file, from its ending, for the picture beside it: "pdf", "png". At most
         // four letters fit on the sheet; a file with no ending, or a longer one, shows a bare sheet.
         function ending(nm) { var m = /\.([A-Za-z0-9]{1,4})$/.exec(nm); return m ? m[1] : ''; }
@@ -571,6 +597,9 @@
             if (!inside[d]) { inside[d] = []; order.push(d); }      // the files come newest first, so the folders do too
             inside[d].push(f);
           });
+          // The Business is first whenever it is there, whichever folder was added to last.
+          var bi = order.indexOf(BUSINESS);
+          if (bi > 0) { order.splice(bi, 1); order.unshift(BUSINESS); }
           var html = '';
           if (order.length) {
             html += '<p class="k">Folders</p>' + order.map(function (d) {
@@ -715,6 +744,20 @@
             return job(f, parts.length > 1 ? parts[0] : '');
           });
         }
+
+        // ---------------------------------------------------------------- The Business
+        // One folder has a button of its own at the top of the page (Mike, 2026-12-19): the
+        // papers that define the business, and what has to be done to start it. They are kept
+        // here and nowhere else in the hub, because the Library is the one part of the hub
+        // behind the password. It is an ordinary folder named BUSINESS: the button opens it,
+        // and Add to The Business puts a file in it, which is also how it comes to exist.
+        var bizNote = document.getElementById('biz-note'), bizPicker = document.getElementById('biz-picker');
+        document.getElementById('biz-go').addEventListener('click', function () {
+          if (!listed) { bizNote.textContent = 'The list is still loading. Try again in a moment.'; return; }
+          bizNote.textContent = showFolder(BUSINESS) ? '' : 'Nothing is in The Business yet. Add to The Business puts the first paper in.';
+        });
+        document.getElementById('biz-add').addEventListener('click', function () { bizNote.textContent = ''; bizPicker.click(); });
+        bizPicker.addEventListener('change', function () { addAll(Array.prototype.slice.call(bizPicker.files || []).map(function (f) { return job(f, BUSINESS); })); bizPicker.value = ''; });
 
         drop.addEventListener('click', function () { picker.click(); });
         picker.addEventListener('change', function () { addAll(Array.prototype.slice.call(picker.files || []).map(function (f) { return job(f, ''); })); picker.value = ''; });
