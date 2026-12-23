@@ -337,6 +337,7 @@
     document.head.appendChild(s);
     suggestBox();
     whatsNew();
+    document.head.appendChild(Object.assign(document.createElement('script'), { src: 'joke/joke.js' }));   // a joke; delete this line and joke/ to end it
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
